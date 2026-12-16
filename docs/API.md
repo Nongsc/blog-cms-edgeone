@@ -109,7 +109,9 @@ Content-Type: application/json
 | GET | `/deploy/info` | Webhook 端点信息与 Makers API 反查是否配置 |
 | GET | `/deploy/summary` | 仪表盘部署摘要 |
 | GET | `/deploy/:sha` | 单条提交/部署详情 |
-| POST | `/deploy/webhook/selftest` | 发送合成 `deployment.*` 事件，用于本地/后台自检 |
+| PUT | `/deploy/webhook/config` | 保存页面管理的 Webhook 密钥、Makers API Token、项目 ID 与区域（密钥加密存 PG，不回显） |
+| POST | `/deploy/sync` | 主动从 Makers API 校准近期 queued/building/unknown 部署记录状态 |
+| POST | `/deploy/webhook/selftest` | 只读自检：校验事件映射与 Makers API 连通性，不修改真实部署记录 |
 | POST | `/deploy/:sha/revert` | 生成 revert commit；要求原提交处于 `failed` 且之后的提交未修改同一文件 |
 | POST | `/deploy/trigger` | 通过后台加密保存的部署钩子 URL 主动触发部署 |
 | GET | `/lint?checkUrls=false` | 运行 L-01..L-11；`checkUrls=true` 时包含外部 URL HEAD 检查 |

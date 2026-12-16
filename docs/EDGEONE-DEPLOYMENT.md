@@ -93,11 +93,11 @@ EdgeOne Makers Pages 项目
 | `MY_PG_URL`、`MY_PG_SECRET_KEY` | 是 | 绑定 PG 后由平台注入 |
 | `MASTER_KEY` | 是 | 32 字节随机值的 base64，或在配置时至少 32 字符随机串（会经 SHA-256 归一化） |
 | `JWT_SECRET` | 是 | ≥ 32 字符随机值 |
-| `WEBHOOK_SECRET` | 是 | Makers Webhook 的“密钥令牌”需与它一致；同时用于 HMAC / URL token 兜底 |
+| `WEBHOOK_SECRET` | 否（页面配置优先） | 可选环境回落；生产在“部署记录 → 配置 Webhook”中填写，数据库加密保存。Makers Webhook 的“密钥令牌”需与它一致 |
 | `SETUP_TOKEN` | 是（首次） | 仅在首次创建管理员时需要；初始化后建议删除 |
-| `MAKERS_API_TOKEN` | 是（真实部署态） | 在 Makers 控制台 API Token 页面创建；用于把 deployment Webhook 反查回 commit |
-| `MAKERS_API_REGION` | 否 | `china` / `global`；必须与 API Token 所属站点一致，不填由 Makers SDK 自动探测 |
-| `MAKERS_PROJECT_ID` | 否 | 只接受指定项目的 Webhook，避免多项目 Webhook 串数据 |
+| `MAKERS_API_TOKEN` | 否（页面配置优先） | 可选环境回落；用于把 deployment Webhook 反查回 commit 并校准状态。生产在页面填写；本地 `db:migrate` 仍需 env |
+| `MAKERS_API_REGION` | 否 | 页面配置优先；可选环境回落 `china` / `global`，必须与 API Token 所属站点一致 |
+| `MAKERS_PROJECT_ID` | 否 | 页面配置优先；只接受指定博客项目的 Webhook，避免多项目 Webhook 串数据 |
 | `PUBLIC_BASE_URL` | 生产推荐 | CMS 对外公开的 origin，如 `https://cms.example.com`；用于生成 Webhook URL 与媒体 URL |
 | `CRON_SECRET` | 否 | 外部定时器调用投影重建时使用 |
 | `GITHUB_REPO`、`GITHUB_BRANCH`、`GITHUB_TOKEN` | 否 | 仅用于 PG 不可用时的读取回落；正常 GitHub 配置在后台加密存 PG |
@@ -163,21 +163,28 @@ Authorization: Bearer <在控制台配置的密钥令牌>
 
 参考：[消息通知（Webhook 端点配置）](https://cloud.tencent.com/document/product/1552/127680)。
 
-因此必须配置 `MAKERS_API_TOKEN`，服务端会用 Makers SDK 的 `deployments.get({ projectId, deploymentId })` 读取 `RepoCommitHash`，再将状态写回该 commit 的 `push_log`。没有 Token 时，Webhook 只会记录事件，状态保持未知/待处理；系统不会猜测为成功。
+因此需要在页面 Webhook 配置中保存 `Makers API Token`（或旧部署仍可选 env 回落），服务端会用 Makers SDK 的 `deployments.get({ projectId, deploymentId })` 读取 `RepoCommitHash`，再将状态写回该 commit 的 `push_log`。没有 Token 时，Webhook 只会记录事件，状态保持未知/待处理；系统不会猜测为成功。
 
-### 7.2 控制台配置
+### 7.2 页面与 EdgeOne 控制台配置
 
-1. Makers 控制台 → 设置 → Webhooks → 新建：
+1. 先在 CMS 后台进入“部署记录 → 配置 Webhook”，填写并保存：
+   - 收到状态通知的密钥令牌（`Webhook 密钥令牌`，至少 16 位；只写不回显）；
+   - Makers API Token、博客项目 ID（如 `makers-zmbok6rvnsyd`）与 API 区域（Token 所属站点，本项目为 `china`）；
+   - 这些值存入 PG 的 `webhook` 设置，密钥经 AES-256-GCM 加密；数据库设置保存后优先于环境变量。
+2. 再在 Makers 控制台 → 设置 → Webhooks → 新建：
    - 项目：指定项目（推荐）或全部项目；
    - 事件：`deployment.created`、`deployment.succeeded`、`deployment.failed`；
    - URL：`https://<你的 CMS 公网域名>/api/webhook/makers`；
-   - 密钥令牌：填与 `WEBHOOK_SECRET` 相同的值。若留空由平台自动生成，需要把自动生成值填写到环境变量。
+   - 密钥令牌：填与页面 Webhook 配置中相同的值。若留空由平台自动生成，需要把自动生成值填回页面 Webhook 配置并保存。
    - **不要把 EdgeOne Node Functions 收到的内部 Host（`*.qcloudteo.com`）填成 Webhook URL**。这是 `getOrigin` 的请求头回落值，外部投递应使用已绑定 HTTPS 的自定义域名。CMS 项目请设置 `PUBLIC_BASE_URL=https://<你的 CMS 公网域名>`，这样“部署记录 → Webhook 端点”显示的也是公网地址。
-2. 如需创建 API Token，控制台切到“API Token”页，记下 Token 并放到 `MAKERS_API_TOKEN`。可以参考 [API Token 文档](https://makers.edgeone.link/document/api-token)。
-3. 部署后在后台“部署记录”的 Webhook 卡片确认：
+3. 如需创建 API Token，控制台切到“API Token”页并把 Token 填到上一步的页面配置。可以参考 [API Token 文档](https://makers.edgeone.link/document/api-token)。
+4. 部署后在后台“部署记录”的 Webhook 卡片确认：
    - 密钥配置：已配置；
-   - 提交反查：`MAKERS_API_TOKEN 已配置`。
-4. 使用“部署记录 → 自检 Webhook”发送 `created / succeeded / failed`，验证状态机能更新、重复事件幂等、终态不回退。
+   - 提交反查：`Makers API Token 已配置`；
+   - 配置位置：`后台页面 · 数据库加密保存`。
+5. “部署记录”页面打开/刷新时会自动调用 `POST /deploy/sync`（也可以点 Webhook 卡片里的“同步状态”）向 Makers API 校准近期 queued/building 记录；也可以使用“自检 Webhook”检查事件映射与只读 API 连通性。自检不会改动真实部署记录。
+
+> 部署记录页里的“部署钩子 URL”是主动触发部署的出站 Deploy Hook，不是本节的入站状态 Webhook；两者不要混用。
 
 ### 7.3 处理逻辑
 
@@ -185,6 +192,7 @@ Authorization: Bearer <在控制台配置的密钥令牌>
 - eventId：平台有显式 id 时使用；否则用 `projectId:deploymentId:eventType` 生成，保证平台重试幂等。
 - 状态映射：`deployment.created → building`、`deployment.succeeded → succeeded`、`deployment.failed → failed`；终态不再回退。
 - 找不到 commit 或部署时：记录 `webhook_event`，不回写成功。
+- 漏收或没有配置 Makers Webhook 时，拉取校准会按 commit SHA 匹配最近部署：Makers `Success → succeeded`，`Failed / Timeout / Cancelled / Invalid → failed`，`Process → building`，并复用同一状态机，不覆盖已有终态。
 - 不写仓库，只读/写 PG 状态。
 - 构建超过 15 分钟仍未终态，前端显示 stale。
 

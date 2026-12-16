@@ -98,11 +98,11 @@ pnpm check         # typecheck + test + production build
 | `MY_PG_URL` / `MY_PG_SECRET_KEY` | Makers PostgreSQL 连接，绑定后由平台注入 |
 | `MASTER_KEY` | 32 字节随机值的 base64，加密 GitHub Token / COS SecretKey / 部署钩子 URL；**丢失会无法解密已有密钥** |
 | `JWT_SECRET` | 会话签名密钥，至少 32 字符 |
-| `WEBHOOK_SECRET` | Makers Webhook 密钥令牌（Bearer）及 HMAC 密钥；也用于 `?token=` 兜底 |
+| `WEBHOOK_SECRET` | 可选环境回落；Makers Webhook 密钥令牌（Bearer）及 HMAC 密钥。生产推荐在“部署记录 → 配置 Webhook”页面填写，数据库加密值优先 |
 | `SETUP_TOKEN` | 首次创建管理员的口令；初始化后可从环境移除 |
-| `MAKERS_API_TOKEN` | Makers API Token，用 `deployments.get` 反查 Webhook 的 commit；没有它部署状态保持未知 |
+| `MAKERS_API_TOKEN` | 可选环境回落；Makers API Token，用于反查 Webhook 的 commit 并校准部署状态。页面 Webhook 配置保存后优先使用数据库值；本地 `db:migrate` 仍需 env |
 | `MAKERS_API_REGION` | 可选，`china` / `global`；需与 API Token 所属站点一致（不一致会报 “Token usage region is incorrect”），不填由 SDK 探测 |
-| `MAKERS_PROJECT_ID` | 可选，只接收指定项目的 Webhook |
+| `MAKERS_PROJECT_ID` | 可选环境回落，只接收指定项目的 Webhook；博客项目 ID 可在页面 Webhook 配置中填写 |
 | `PUBLIC_BASE_URL` | 生产推荐，CMS 对外公开的 origin（如 `https://cms.example.com`）；Webhook URL 不能从 EdgeOne 内部函数 Host 推导 |
 | `CRON_SECRET` | 可选，外部定时调用 `POST /api/cron/projection/rebuild` 的凭证 |
 | `GITHUB_REPO` / `GITHUB_BRANCH` / `GITHUB_TOKEN` | 可选；PG 不可用时让文章列表回落到仓库直读，正常运行时请在系统设置里配置 GitHub |

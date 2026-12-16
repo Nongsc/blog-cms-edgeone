@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import {
   Rocket,
@@ -20,6 +20,7 @@ import {
   Play,
   CircleHelp,
   GitCommitHorizontal,
+  Settings2,
 } from 'lucide-vue-next'
 import { api, formatDate, relativeTime } from '@/api/client'
 import { useUiStore } from '@/stores/ui'
@@ -40,9 +41,20 @@ const revertBusy = ref('')
 const testOpen = ref(false)
 const testBusy = ref(false)
 const testEventType = ref('deployment.created')
-const testCommitSha = ref('')
 const testError = ref('')
 const logDetail = ref<any>(null)
+const configOpen = ref(false)
+const configBusy = ref(false)
+const configError = ref('')
+const syncBusy = ref(false)
+const configForm = reactive({
+  webhookSecret: '',
+  clearWebhookSecret: false,
+  makersApiToken: '',
+  clearMakersApiToken: false,
+  makersProjectId: '',
+  makersApiRegion: 'china',
+})
 
 const visibleLogs = computed(() => (failedOnly.value ? logs.value.filter((item) => item.status === 'failed') : logs.value))
 const failedLogs = computed(() => logs.value.filter((item) => item.status === 'failed' && !item.reverted))
@@ -94,7 +106,6 @@ async function load() {
     logs.value = logData
     webhook.value = infoData?.webhook || null
     projection.value = projectionData
-    if (!testCommitSha.value) testCommitSha.value = logData[0]?.commitSha || ''
   } catch (err) {
     error.value = ui.errorMessage(err, '部署记录加载失败')
   } finally {
@@ -109,7 +120,6 @@ async function refresh() {
 function openTest() {
   testError.value = ''
   testEventType.value = 'deployment.created'
-  if (!testCommitSha.value) testCommitSha.value = logs.value[0]?.commitSha || ''
   testOpen.value = true
 }
 
@@ -120,22 +130,81 @@ async function sendTest() {
   try {
     const result = await api<any>('/deploy/webhook/selftest', {
       method: 'POST',
-      body: { eventType: testEventType.value, commitSha: testCommitSha.value || undefined },
+      body: { eventType: testEventType.value },
     })
+    if (!result.webhookSecretConfigured) {
+      testError.value = '尚未配置 Webhook 验签密钥，请先在“配置 Webhook”中保存密钥'
+      return
+    }
+    if (result.makersApiReachable === false) {
+      testError.value = `Makers API 校验失败：${result.makersApiError || '请检查 Token、区域和项目 ID'}`
+      return
+    }
     testOpen.value = false
-    ui.toast(
-      result.applied
-        ? `测试事件已处理：${result.status || '状态已更新'}`
-        : result.duplicate
-          ? '测试事件重复，幂等去重生效'
-          : '测试事件已接收，但未匹配到可更新的提交',
-    )
-    await refresh()
+    const lookup = result.makersApiReachable ? '，Makers API 可读取项目部署' : ''
+    ui.toast(`事件映射正常：${result.eventType} → ${result.status}${lookup}；未改动真实部署记录`)
   } catch (err) {
-    testError.value = ui.errorMessage(err, '测试事件发送失败')
+    testError.value = ui.errorMessage(err, '自检失败')
   } finally {
     testBusy.value = false
   }
+}
+
+function openConfig() {
+  configError.value = ''
+  configForm.webhookSecret = ''
+  configForm.clearWebhookSecret = false
+  configForm.makersApiToken = ''
+  configForm.clearMakersApiToken = false
+  configForm.makersProjectId = webhook.value?.makersProjectId || ''
+  configForm.makersApiRegion = webhook.value?.makersApiRegion || 'china'
+  configOpen.value = true
+}
+
+async function saveConfig() {
+  if (configBusy.value) return
+  configBusy.value = true
+  configError.value = ''
+  try {
+    const result = await api<any>('/deploy/webhook/config', {
+      method: 'PUT',
+      body: {
+        webhookSecret: configForm.webhookSecret,
+        clearWebhookSecret: configForm.clearWebhookSecret,
+        makersApiToken: configForm.makersApiToken,
+        clearMakersApiToken: configForm.clearMakersApiToken,
+        makersProjectId: configForm.makersProjectId.trim(),
+        makersApiRegion: configForm.makersApiRegion,
+      },
+    })
+    webhook.value = result.webhook
+    configOpen.value = false
+    ui.toast('Webhook 配置已加密保存到后台数据库')
+    await refresh()
+  } catch (err) {
+    configError.value = ui.errorMessage(err, '保存 Webhook 配置失败')
+  } finally {
+    configBusy.value = false
+  }
+}
+
+async function syncStatuses(manual = true) {
+  if (syncBusy.value) return
+  syncBusy.value = true
+  try {
+    const result = await api<any>('/deploy/sync', { method: 'POST' })
+    if (result.available === false) {
+      if (manual) ui.toast(result.reason || '当前无法从 Makers 同步状态', 'warn', 5000)
+    } else {
+      const count = result.updated?.length || 0
+      if (manual) ui.toast(count ? `已从 Makers 同步 ${count} 条部署状态` : '部署状态已是最新')
+    }
+  } catch (err) {
+    if (manual) ui.notifyError(err, '同步 Makers 部署状态失败')
+  } finally {
+    syncBusy.value = false
+  }
+  await load()
 }
 
 async function rebuild() {
@@ -230,7 +299,7 @@ onMounted(load)
       <Webhook :size="18" class="ico" />
       <div>
         <b>Webhook 验签密钥尚未配置</b>
-        服务端环境变量 <span class="mono">WEBHOOK_SECRET</span> 为空时，<span class="mono">/api/webhook/makers</span> 会拒绝所有请求。部署后请配置密钥，并把 Makers 的 Webhook 指向下方端点。
+        没有密钥时 <span class="mono">/api/webhook/makers</span> 会拒绝所有请求。点击下方“配置 Webhook”，在页面内填写并保存密钥，再把同一密钥填入 EdgeOne Makers 的 Webhook。
       </div>
     </div>
 
@@ -329,18 +398,31 @@ onMounted(load)
 
     <div class="grid g2">
       <div class="card">
-        <div class="card-head"><Webhook :size="18" class="ico" /> Webhook 接入状态</div>
+        <div class="card-head">
+          <Webhook :size="18" class="ico" /> Webhook 接入状态
+          <span class="spacer" />
+          <button class="btn xs gho" type="button" :disabled="syncBusy" title="主动向 Makers API 查询最近部署，修正未收到 Webhook 的状态" @click="syncStatuses(true)">
+            <LoaderCircle v-if="syncBusy" :size="12" class="spin" /><RefreshCw v-else :size="12" /> 同步状态
+          </button>
+          <button class="btn xs pri" type="button" @click="openConfig">
+            <Settings2 :size="12" /> 配置 Webhook
+          </button>
+        </div>
         <div class="kv-list">
           <div class="kv-row"><span>接收端点</span><button class="endpoint" type="button" title="复制端点" @click="copy(webhook?.url || '', 'Webhook 端点已复制')">{{ webhook?.url || '—' }} <Copy :size="12" /></button></div>
           <div class="kv-row"><span>订阅事件</span><b class="mono" style="font-size: 10.5px">deployment.created / succeeded / failed</b></div>
           <div class="kv-row"><span>来源认证</span><b>{{ webhook?.bearerSupported ? 'Bearer Token / HMAC / URL Token' : '未配置' }}</b></div>
           <div class="kv-row"><span>兜底 Token</span><b class="mono" style="font-size: 10.5px">?token=&lt;WEBHOOK_SECRET&gt;</b></div>
+          <div class="kv-row"><span>配置位置</span><span class="tag" :class="webhook?.configSource === 'database' ? 'g' : 'o'">{{ webhook?.configSource === 'database' ? '后台页面 · 数据库加密保存' : '环境变量回落' }}</span></div>
           <div class="kv-row"><span>密钥配置</span><span class="tag" :class="webhook?.webhookSecretConfigured ? 'g' : 'r'">{{ webhook?.webhookSecretConfigured ? '已配置' : '未配置' }}</span></div>
           <div class="kv-row">
             <span>提交反查</span>
-            <span class="tag" :class="webhook?.demo || webhook?.makersApiLookupConfigured ? 'g' : 'r'">{{ webhook?.demo ? '演示模式无需反查' : webhook?.makersApiLookupConfigured ? 'MAKERS_API_TOKEN 已配置' : '缺少 MAKERS_API_TOKEN' }}</span>
+            <span class="tag" :class="webhook?.demo || webhook?.makersApiLookupConfigured ? 'g' : 'r'">{{ webhook?.demo ? '演示模式无需反查' : webhook?.makersApiLookupConfigured ? 'Makers API Token 已配置' : '缺少 Makers API Token' }}</span>
           </div>
+          <div v-if="webhook?.makersProjectId" class="kv-row"><span>博客项目 ID</span><b class="mono">{{ webhook.makersProjectId }}</b></div>
+          <div v-if="webhook?.makersProjectId" class="kv-row"><span>API 区域</span><b class="mono">{{ webhook.makersApiRegion || '自动探测' }}</b></div>
         </div>
+        <div class="tip mt3">Webhook 是实时来源；打开或刷新本页时也会主动向 Makers API 校准一次最近部署，避免漏投或自检造成状态过期。密钥和 Token 保存后只写不回显。</div>
         <div class="tip mt3">{{ webhook?.verification }}</div>
         <div class="tip" :style="{ color: webhook?.makersApiLookupConfigured || webhook?.demo ? 'var(--muted)' : 'var(--error)' }">{{ webhook?.dependency }}</div>
       </div>
@@ -364,11 +446,55 @@ onMounted(load)
       </div>
     </div>
 
-    <BaseModal :open="testOpen" title="发送测试事件（自检）" @close="testOpen = false">
+    <BaseModal :open="configOpen" title="配置 Webhook" wide @close="configOpen = false">
+      <template #icon><Settings2 :size="18" style="color: var(--theme)" /></template>
+      <div class="alert b">
+        <Webhook :size="18" class="ico" />
+        <div>
+          Webhook 订阅需要在 EdgeOne Makers 控制台添加一次：指定博客项目，事件选 deployment.created / succeeded / failed，端点填
+          <span class="mono">{{ webhook?.url }}</span>。本页保存接收端密钥与 Makers API 查询配置；密钥只写不回显。
+        </div>
+      </div>
+      <div class="field">
+        <label for="webhook-secret-input">Webhook 密钥令牌</label>
+        <input id="webhook-secret-input" v-model="configForm.webhookSecret" class="inp mono" type="password" autocomplete="new-password" :disabled="configBusy || configForm.clearWebhookSecret" :placeholder="webhook?.webhookSecretConfigured ? '已配置（不回显）；留空保持不变' : '至少 16 位；同时填入 Makers Webhook 的密钥令牌'" />
+        <label class="clear-hook"><input v-model="configForm.clearWebhookSecret" type="checkbox" :disabled="configBusy" /> 清除已保存的 Webhook 密钥</label>
+        <div class="tip">平台以 <span class="mono">Authorization: Bearer &lt;密钥令牌&gt;</span> 发送事件。修改后，需要把同一个值同步修改到 EdgeOne Makers 的 Webhook 配置。</div>
+      </div>
+      <div class="field">
+        <label for="makers-token-input">Makers API Token</label>
+        <input id="makers-token-input" v-model="configForm.makersApiToken" class="inp mono" type="password" autocomplete="new-password" :disabled="configBusy || configForm.clearMakersApiToken" :placeholder="webhook?.makersApiLookupConfigured ? '已配置（不回显）；留空保持不变' : '用于反查 deployment → commit，并校准部署状态'" />
+        <label class="clear-hook"><input v-model="configForm.clearMakersApiToken" type="checkbox" :disabled="configBusy" /> 清除已保存的 Makers API Token</label>
+        <div class="tip">Makers Webhook 不携带 commit SHA；没有这个 Token 时只能记录未知事件，不能准确更新部署状态。</div>
+      </div>
+      <div class="field">
+        <label for="makers-project-input">博客项目 ID</label>
+        <input id="makers-project-input" v-model="configForm.makersProjectId" class="inp mono" autocomplete="off" :disabled="configBusy" placeholder="例如 makers-zmbok6rvnsyd" />
+        <div class="tip">填被部署的博客项目 ID，不是当前 CMS 项目 ID。后台只接受该项目的事件，并只同步它的部署。</div>
+      </div>
+      <div class="field">
+        <label for="makers-region-input">Makers API 区域</label>
+        <select id="makers-region-input" v-model="configForm.makersApiRegion" class="inp" :disabled="configBusy">
+          <option value="china">china</option>
+          <option value="global">global</option>
+          <option value="">自动探测</option>
+        </select>
+        <div class="tip">必须与 Makers API Token 所属站点一致；当前项目应使用 china。</div>
+      </div>
+      <div v-if="configError" class="form-error">{{ configError }}</div>
+      <template #footer>
+        <button class="btn gho" type="button" :disabled="configBusy" @click="configOpen = false">取消</button>
+        <button class="btn pri" type="button" :disabled="configBusy" @click="saveConfig">
+          <LoaderCircle v-if="configBusy" :size="15" class="spin" /><Settings2 v-else :size="15" /> 保存到后台
+        </button>
+      </template>
+    </BaseModal>
+
+    <BaseModal :open="testOpen" title="自检 Webhook 配置" @close="testOpen = false">
       <template #icon><FlaskConical :size="18" style="color: var(--theme)" /></template>
       <div class="alert b">
         <Webhook :size="18" class="ico" />
-        <div>这里直接调用后端的 Webhook 处理逻辑，用于验证验签、幂等、状态机和通知链路；它不会伪造 Makers 的网络投递。真实投递仍需在 Makers 控制台配置端点。</div>
+        <div>自检只验证事件映射和配置是否齐全，并尝试只读连接 Makers API。<b>它不会写入任何真实部署记录，也不会改变部署状态。</b>真实回调仍需在 EdgeOne Makers 的 Webhooks 中配置。</div>
       </div>
       <div class="field">
         <label for="test-event-type">事件类型</label>
@@ -378,19 +504,11 @@ onMounted(load)
           <option value="deployment.failed">deployment.failed → failed</option>
         </select>
       </div>
-      <div class="field">
-        <label for="test-commit">关联 commit</label>
-        <select id="test-commit" v-model="testCommitSha" class="inp mono">
-          <option value="">自动选择最近一条提交</option>
-          <option v-for="item in logs" :key="item.commitSha" :value="item.commitSha">{{ item.shortSha }} · {{ item.message }}</option>
-        </select>
-        <div class="tip">不存在的 commit 会被记录事件，但不会更新任何提交的部署状态。</div>
-      </div>
       <div v-if="testError" class="form-error">{{ testError }}</div>
       <template #footer>
         <button class="btn gho" type="button" :disabled="testBusy" @click="testOpen = false">取消</button>
         <button class="btn pri" type="button" :disabled="testBusy" @click="sendTest">
-          <LoaderCircle v-if="testBusy" :size="15" class="spin" /><Play v-else :size="15" /> 发送测试事件
+          <LoaderCircle v-if="testBusy" :size="15" class="spin" /><Play v-else :size="15" /> 运行自检
         </button>
       </template>
     </BaseModal>
@@ -496,5 +614,15 @@ tr.failed td {
   background: var(--error-bg);
   color: #cb272d;
   font-size: 12px;
+}
+
+.clear-hook {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--text3);
+  margin-top: 5px;
+  cursor: pointer;
 }
 </style>

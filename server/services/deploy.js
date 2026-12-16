@@ -4,7 +4,8 @@ import { HttpError, getOrigin } from '../http.js'
 import { hmacSha256Hex, safeEqual, sha256Hex } from '../crypto.js'
 import { getRepoForRequest } from './context.js'
 import { syncProjection } from './projection.js'
-import { resolveMakersDeployment } from './makers.js'
+import { listMakersDeployments, resolveMakersDeployment } from './makers.js'
+import { getWebhookSettings, webhookConfigView } from './webhook-config.js'
 
 const TERMINAL = new Set(['succeeded', 'failed'])
 
@@ -107,9 +108,8 @@ export function extractWebhookEvent(payload, rawBody) {
   }
 }
 
-function verifyHmac(req, rawBody) {
-  const secret = env('WEBHOOK_SECRET')
-  if (!secret) return { configured: false, ok: false, reason: 'WEBHOOK_SECRET 未配置' }
+function verifyHmac(req, rawBody, secret) {
+  if (!secret) return { configured: false, ok: false, reason: 'Webhook 验签密钥未配置' }
   const signatureHeaders = ['x-makers-signature', 'x-webhook-signature', 'x-hub-signature-256', 'x-signature']
   const signature = signatureHeaders.map((name) => req.get(name)).find(Boolean)
   if (!signature) return { configured: true, ok: false, reason: '缺少签名请求头' }
@@ -134,29 +134,28 @@ function verifyHmac(req, rawBody) {
   return { configured: true, ok: false, reason: 'HMAC 签名不匹配' }
 }
 
-function verifyToken(req) {
-  const secret = env('WEBHOOK_SECRET')
+function verifyToken(req, secret) {
   if (!secret) return false
   const supplied = String(req.query.token || '')
   return safeEqual(supplied, sha256Hex(secret).slice(0, 32)) || safeEqual(supplied, secret)
 }
 
-function verifyBearer(req) {
-  const secret = env('WEBHOOK_SECRET')
+function verifyBearer(req, secret) {
   if (!secret) return false
   const authorization = req.get('authorization') || ''
   const match = String(authorization).match(/^Bearer\s+(.+)$/i)
   return match ? safeEqual(match[1].trim(), secret) : false
 }
 
-export async function processWebhookEvent(req, rawBody, payload) {
+export async function processWebhookEvent(req, rawBody, payload, config) {
   const store = req.ctx.store
   if (!store) throw new HttpError(503, 'STORE_UNAVAILABLE', '数据存储不可用')
+  const settings = config || await getWebhookSettings(store)
   const parsed = extractWebhookEvent(payload, rawBody)
   if (!parsed.eventType) {
     return { accepted: true, ignored: true, reason: '非 deployment.* 事件，已忽略', eventId: parsed.eventId }
   }
-  const expectedProject = env('MAKERS_PROJECT_ID')
+  const expectedProject = settings.makersProjectId
   if (expectedProject && parsed.projectId && parsed.projectId !== expectedProject) {
     return {
       accepted: true,
@@ -184,6 +183,7 @@ export async function processWebhookEvent(req, rawBody, payload) {
     const lookup = await resolveMakersDeployment({
       projectId: parsed.projectId || expectedProject || null,
       deploymentId: parsed.deploymentId,
+      config: settings,
     })
     if (lookup?.commitSha) {
       commitSha = lookup.commitSha
@@ -215,14 +215,15 @@ export async function processWebhookEvent(req, rawBody, payload) {
   }
 }
 
-export async function authenticateWebhook(req) {
+export async function authenticateWebhook(req, config) {
   const rawBody = typeof req.rawBody === 'string' ? req.rawBody : Buffer.isBuffer(req.rawBody) ? req.rawBody.toString('utf8') : JSON.stringify(req.body || {})
-  const secret = env('WEBHOOK_SECRET')
-  if (!secret) throw new HttpError(503, 'WEBHOOK_SECRET_MISSING', '服务端未配置 WEBHOOK_SECRET，Webhook 端点不可用')
-  const hmac = verifyHmac(req, rawBody)
+  const settings = config || await getWebhookSettings(req.ctx?.store)
+  const secret = settings.webhookSecret || ''
+  if (!secret) throw new HttpError(503, 'WEBHOOK_SECRET_MISSING', 'Webhook 验签密钥尚未配置，请在后台“部署记录 → 配置 Webhook”中保存')
+  const hmac = verifyHmac(req, rawBody, secret)
   if (hmac.ok) return { method: hmac.method, rawBody }
-  if (verifyBearer(req)) return { method: 'Bearer token', rawBody }
-  const tokenOk = verifyToken(req)
+  if (verifyBearer(req, secret)) return { method: 'Bearer token', rawBody }
+  const tokenOk = verifyToken(req, secret)
   if (tokenOk) return { method: 'URL token', rawBody }
   throw new HttpError(401, 'WEBHOOK_UNAUTHORIZED', `Webhook 认证失败：${hmac.reason || '签名或 URL Token 无效'}`)
 }
@@ -258,9 +259,156 @@ export function pushLogView(row) {
   }
 }
 
+export function mapMakersDeploymentStatus(status) {
+  switch (String(status || '').toLowerCase()) {
+    case 'success':
+      return 'succeeded'
+    case 'failed':
+    case 'timeout':
+    case 'cancelled':
+    case 'canceled':
+    case 'invalid':
+      return 'failed'
+    case 'process':
+    case 'processing':
+    case 'building':
+      return 'building'
+    default:
+      return null
+  }
+}
+
+function makersDeploymentNote(deployment) {
+  const status = String(deployment?.status || '')
+  if (status === 'Timeout') return 'Makers 部署超时'
+  if (status === 'Cancelled' || status === 'Canceled') return 'Makers 部署已取消'
+  if (status === 'Invalid') return 'Makers 部署状态为 Invalid（可能被后续提交取代）'
+  if (status === 'Failed') return 'Makers 部署失败'
+  return null
+}
+
+const DEPLOY_SYNC_INTERVAL_MS = 15000
+let lastDeploySyncAt = 0
+let lastDeploySyncResult = null
+let inflightDeploySync = null
+
+/**
+ * 主动向 Makers 查询近期部署，修正因 Webhook 未到达、投递失败或自检事件
+ * 导致的过期 push_log 状态。页面加载/刷新时自动调用，也可通过 API 强制同步。
+ * 幂等事件写入 webhook_event，并复用 fn_apply_webhook 的终态保护。
+ */
+export async function syncDeployments(req, { force = false } = {}) {
+  const store = req.ctx?.store
+  if (!store) return { available: false, reason: '数据存储不可用', updated: [] }
+  if (isDemo()) return { available: false, reason: '演示模式不连接 Makers API', updated: [] }
+  if (!force && lastDeploySyncResult && Date.now() - lastDeploySyncAt < DEPLOY_SYNC_INTERVAL_MS) {
+    return { ...lastDeploySyncResult, cached: true }
+  }
+  if (inflightDeploySync) return inflightDeploySync
+  const run = (async () => {
+    lastDeploySyncAt = Date.now()
+    let result
+    try {
+      const settings = await getWebhookSettings(store)
+      if (!settings.makersProjectId || !settings.makersApiToken) {
+        result = {
+          available: false,
+          reason: '尚未在后台配置 Makers API Token 或博客项目 ID',
+          updated: [],
+          checked: 0,
+        }
+      } else {
+        const rows = await store.listPushLogs(100)
+        const pending = rows.filter((row) => !['succeeded', 'failed'].includes(row.deploy_status))
+        if (!pending.length) {
+          result = { available: true, updated: [], checked: 0, deployments: 0 }
+        } else {
+          const deployments = await listMakersDeployments({
+            projectId: settings.makersProjectId,
+            config: settings,
+            limit: 100,
+          })
+          // 同一 commit 可能有重试/重复部署；选择最近创建的那一次。
+          const latestBySha = new Map()
+          for (const deployment of deployments) {
+            if (!deployment.repoCommitHash) continue
+            const key = deployment.repoCommitHash.toLowerCase()
+            if (!latestBySha.has(key)) latestBySha.set(key, deployment)
+          }
+          const updated = []
+          for (const row of pending) {
+            const deployment = latestBySha.get(String(row.commit_sha || '').toLowerCase())
+            if (!deployment) continue
+            const target = mapMakersDeploymentStatus(deployment.status)
+            if (!target) continue
+            const eventType = target === 'succeeded'
+              ? 'deployment.succeeded'
+              : target === 'failed' ? 'deployment.failed' : 'deployment.created'
+            const note = makersDeploymentNote(deployment)
+            const payload = {
+              source: 'makers-sync',
+              eventType,
+              projectId: settings.makersProjectId,
+              deploymentId: deployment.deploymentId,
+              repoCommitHash: deployment.repoCommitHash,
+              status: deployment.status,
+              ...(note ? { message: note } : {}),
+            }
+            try {
+              const applied = await store.applyWebhook({
+                eventId: `makers-sync:${settings.makersProjectId}:${deployment.deploymentId}:${target}`,
+                eventType,
+                sha: row.commit_sha,
+                payload,
+              })
+              if (applied?.duplicate) continue
+              if (applied?.applied) {
+                updated.push({
+                  commitSha: row.commit_sha,
+                  shortSha: String(row.commit_sha || '').slice(0, 7),
+                  previousStatus: row.deploy_status,
+                  status: applied.status || target,
+                  deploymentStatus: deployment.status,
+                  deploymentId: deployment.deploymentId,
+                })
+              }
+            } catch (error) {
+              console.warn(`[deploy-sync] apply failed for ${deployment.deploymentId}: ${error?.message || error}`)
+            }
+          }
+          result = {
+            available: true,
+            updated,
+            checked: pending.length,
+            deployments: deployments.length,
+            syncedAt: new Date().toISOString(),
+          }
+        }
+      }
+    } catch (error) {
+      result = {
+        available: false,
+        reason: `Makers API 同步失败：${error?.message || error}`,
+        updated: [],
+        checked: 0,
+      }
+    }
+    lastDeploySyncResult = result
+    lastDeploySyncAt = Date.now()
+    return result
+  })()
+  inflightDeploySync = run
+  try {
+    return await run
+  } finally {
+    inflightDeploySync = null
+  }
+}
+
 export async function listPushLogs(req) {
   const store = req.ctx.store
   if (!store) throw new HttpError(503, 'STORE_UNAVAILABLE', '数据存储不可用')
+  await syncDeployments(req).catch(() => null)
   const rows = await store.listPushLogs(100)
   return rows.map(pushLogView)
 }
@@ -277,6 +425,7 @@ export async function deploySummary(req) {
   const store = req.ctx?.store
   if (!store) return { available: false, failed: [], building: [], total: 0 }
   try {
+    await syncDeployments(req).catch(() => null)
     const rows = (await store.listPushLogs(30)).map(pushLogView)
     return {
       available: true,
@@ -340,40 +489,59 @@ export async function revertDeployment(req, sha) {
 
 export async function getWebhookInfo(req) {
   const origin = getOrigin(req)
+  const settings = await getWebhookSettings(req.ctx?.store)
   return {
     path: '/api/webhook/makers',
     url: `${origin}/api/webhook/makers`,
     urlWithTokenHint: `${origin}/api/webhook/makers?token=<WEBHOOK_SECRET>`,
     events: ['deployment.created', 'deployment.succeeded', 'deployment.failed'],
-    webhookSecretConfigured: Boolean(env('WEBHOOK_SECRET')),
+    ...webhookConfigView(settings),
     signatureSupported: true,
     bearerSupported: true,
     verification:
-      'Makers Webhook 使用 Authorization: Bearer <WEBHOOK_SECRET>；也兼容 X-Makers-Signature 等 HMAC 头和 ?token 兜底。',
-    makersApiLookupConfigured: Boolean(env('MAKERS_API_TOKEN')),
+      'Makers Webhook 使用 Authorization: Bearer <密钥令牌>；也兼容 X-Makers-Signature 等 HMAC 头和 ?token 兜底。',
     makersApiRequired: true,
     dependency:
-      'EdgeOne Makers 的 deployment Webhook 不带 commit SHA。未配置 MAKERS_API_TOKEN 时后台无法反查提交，部署状态会保持未知（不会误报成功）。',
+      'EdgeOne Makers 的 deployment Webhook 不带 commit SHA。未配置 Makers API Token 时后台无法反查提交，部署状态会保持未知（不会误报成功）。打开部署记录时会自动向 Makers API 校准。',
     demo: isDemo(),
   }
 }
 
-export async function sendTestWebhookEvent(req, { eventType = 'deployment.created', commitSha } = {}) {
-  const store = req.ctx.store
-  if (!store) throw new HttpError(503, 'STORE_UNAVAILABLE', '数据存储不可用')
-  const rows = await store.listPushLogs(1)
-  const sha = commitSha || rows[0]?.commit_sha || null
-  const payload = {
-    id: `selftest-${crypto.randomUUID()}`,
-    event: eventType,
-    deployment: {
-      id: `selftest-deployment-${crypto.randomUUID().slice(0, 8)}`,
-      commit_sha: sha,
-      message: eventType.endsWith('failed') ? 'Self-test failure event' : 'Self-test webhook event',
-    },
+export async function sendTestWebhookEvent(req, { eventType = 'deployment.created' } = {}) {
+  const expected = {
+    'deployment.created': 'building',
+    'deployment.succeeded': 'succeeded',
+    'deployment.failed': 'failed',
+  }[eventType]
+  if (!expected) throw new HttpError(422, 'EVENT_TYPE_INVALID', 'eventType 必须是 deployment.created / succeeded / failed')
+  const settings = await getWebhookSettings(req.ctx?.store)
+  let makersApiReachable = null
+  let makersApiError = null
+  if (settings.makersProjectId && settings.makersApiToken) {
+    try {
+      await listMakersDeployments({ projectId: settings.makersProjectId, config: settings, limit: 1 })
+      makersApiReachable = true
+    } catch (error) {
+      makersApiReachable = false
+      makersApiError = error?.message || String(error)
+    }
   }
-  const event = await processWebhookEvent(req, JSON.stringify(payload), payload)
-  return { ...event, test: true, commitSha: sha }
+  // 配置自检只做纯计算和可选的只读 API 查询，不写 push_log / webhook_event，
+  // 避免像旧实现那样把真实部署错误地改成 building。
+  return {
+    test: true,
+    simulated: true,
+    applied: false,
+    eventType,
+    status: expected,
+    webhookSecretConfigured: Boolean(settings.webhookSecret),
+    makersApiLookupConfigured: Boolean(settings.makersApiToken),
+    makersProjectId: settings.makersProjectId || '',
+    makersApiRegion: settings.makersApiRegion || '',
+    makersApiReachable,
+    makersApiError,
+    reason: '自检只验证事件映射与 Makers API 连通性，不会修改任何真实部署记录',
+  }
 }
 
 export async function triggerDeploymentHook(req) {

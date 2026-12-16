@@ -9,8 +9,10 @@ import {
   processWebhookEvent,
   revertDeployment,
   sendTestWebhookEvent,
+  syncDeployments,
   triggerDeploymentHook,
 } from '../services/deploy.js'
+import { getWebhookSettings, saveWebhookSettings } from '../services/webhook-config.js'
 
 export function createDeployRouter() {
   const router = Router()
@@ -22,6 +24,13 @@ export function createDeployRouter() {
   }))
   router.get('/deploy/summary', asyncRoute(async (req, res) => {
     res.json({ data: await deploySummary(req) })
+  }))
+  router.post('/deploy/sync', asyncRoute(async (req, res) => {
+    res.json({ data: await syncDeployments(req, { force: true }) })
+  }))
+  router.put('/deploy/webhook/config', asyncRoute(async (req, res) => {
+    await saveWebhookSettings(req, req.body || {})
+    res.json({ data: { webhook: await getWebhookInfo(req) } })
   }))
   router.get('/deploy/:sha', asyncRoute(async (req, res) => {
     res.json({ data: await getPushLog(req, req.params.sha) })
@@ -46,8 +55,9 @@ export function createDeployRouter() {
 export function createWebhookRouter() {
   const router = Router()
   router.post('/webhook/makers', asyncRoute(async (req, res) => {
-    const { method, rawBody } = await authenticateWebhook(req)
-    const result = await processWebhookEvent(req, rawBody, req.body || {})
+    const settings = await getWebhookSettings(req.ctx?.store)
+    const { method, rawBody } = await authenticateWebhook(req, settings)
+    const result = await processWebhookEvent(req, rawBody, req.body || {}, settings)
     const safe = {
       received: true,
       accepted: result.accepted,

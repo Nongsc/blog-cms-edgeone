@@ -796,6 +796,7 @@ onBeforeUnmount(() => {
               autocomplete="new-password"
             />
             <label class="clear-hook"><input v-model="repoForm.clearHook" type="checkbox" /> 清除已保存的部署钩子 URL</label>
+            <div class="tip">这是主动触发构建的 Deploy Hook（出站），不是接收 deployment.* 状态回调的 Webhook。Webhook 的接收端点、密钥与 Makers API 配置在“部署记录”页。</div>
           </div>
         </div>
         <div class="repo-actions">

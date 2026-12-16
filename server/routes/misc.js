@@ -6,11 +6,13 @@ import { deploySummary } from '../services/deploy.js'
 import { getLintSummary } from '../services/lint.js'
 import { getProjectionSummary } from '../services/projection.js'
 import { getMediaSetting } from '../services/media.js'
+import { getWebhookSettings } from '../services/webhook-config.js'
 
 export function createPublicMiscRouter() {
   const router = Router()
 
   router.get('/health', asyncRoute(async (req, res) => {
+    const webhookSettings = await getWebhookSettings(req.ctx?.store).catch(() => ({}))
     res.json({
       data: {
         ok: true,
@@ -23,8 +25,8 @@ export function createPublicMiscRouter() {
           pg: Boolean(env('MY_PG_URL') && env('MY_PG_SECRET_KEY')),
           jwt: Boolean(env('JWT_SECRET')),
           masterKey: Boolean(env('MASTER_KEY')),
-          webhook: Boolean(env('WEBHOOK_SECRET')),
-          makersApi: Boolean(env('MAKERS_API_TOKEN')),
+          webhook: Boolean(webhookSettings.webhookSecret),
+          makersApi: Boolean(webhookSettings.makersApiToken),
         },
       },
     })
