@@ -1,0 +1,11 @@
+# EdgeOne Makers 构建机使用 Node 22.11.0，而 pnpm 11 需要 Node >= 22.13。
+# 因此本项目固定在 pnpm 10（支持 Node 22.11）。
+allowBuilds:
+  esbuild: true
+onlyBuiltDependencies:
+  - esbuild
+minimumReleaseAgeExclude:
+  - '@babel/helper-string-parser@7.29.20'
+  - '@babel/helper-validator-identifier@7.29.20'
+  - '@babel/parser@7.29.20'
+  - '@babel/types@7.29.20'

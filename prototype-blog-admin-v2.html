@@ -1,0 +1,1122 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>博客内容管理后台 · 界面原型 v1</title>
+<link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+<style>
+:root{
+  --theme:#415fff; --theme-light:#eef1ff; --theme-hover:#6679ff;
+  --bg:#f5f7fb; --card:#ffffff; --text:#1f2329; --text2:#646a73; --text3:#8f959e;
+  --border:#e5e6eb; --border-soft:#f0f1f3;
+  --success:#00b42a; --success-bg:#e8ffea;
+  --warning:#ff7d00; --warning-bg:#fff7e8;
+  --error:#f53f3f; --error-bg:#ffece8;
+  --info:#165dff; --info-bg:#e8f3ff;
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s6:24px; --s10:40px;
+  --r-sm:6px; --r-md:8px; --r-lg:12px;
+  --code-bg:#1e1e1e; --code-num:#5a5a5a;
+  --kw:#569cd6; --str:#ce9178; --typ:#4ec9b0; --com:#6a9955; --fn:#dcdcaa; --var:#9cdcfe;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',sans-serif;background:#dfe3ea;color:var(--text);line-height:1.5;-webkit-font-smoothing:antialiased}
+.app{max-width:1440px;margin:0 auto;min-height:100vh;display:flex;background:var(--bg);box-shadow:0 0 40px rgba(0,0,0,.08)}
+
+/* ---------- 侧边栏 ---------- */
+.sidebar{width:220px;flex-shrink:0;background:#fff;border-right:1px solid var(--border);display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
+.logo{height:56px;display:flex;align-items:center;gap:var(--s3);padding:0 var(--s4);border-bottom:1px solid var(--border-soft)}
+.logo-mark{width:30px;height:30px;border-radius:var(--r-md);background:linear-gradient(135deg,var(--theme),#7b8cff);display:flex;align-items:center;justify-content:center;color:#fff}
+.logo-mark .material-icons{font-size:18px}
+.logo-text{font-size:14px;font-weight:600}
+.logo-sub{font-size:11px;color:var(--text3)}
+.menu{flex:1;overflow-y:auto;padding:var(--s3) 0}
+.grp{padding:var(--s3) var(--s4) var(--s2);font-size:11px;color:var(--text3);letter-spacing:.5px}
+.mi{display:flex;align-items:center;gap:var(--s3);padding:9px var(--s4);font-size:13px;color:var(--text2);cursor:pointer;border-left:3px solid transparent;transition:.15s}
+.mi:hover{background:var(--bg);color:var(--text)}
+.mi.on{background:var(--theme-light);color:var(--theme);border-left-color:var(--theme);font-weight:500}
+.mi .material-icons{font-size:17px}
+.mi .bdg{margin-left:auto;background:var(--theme);color:#fff;font-size:10px;padding:1px 6px;border-radius:9px;font-weight:600}
+.mi .bdg.warn{background:var(--error)}
+.side-foot{padding:var(--s3) var(--s4);border-top:1px solid var(--border-soft);font-size:11px;color:var(--text3)}
+.side-foot b{color:var(--text2);font-weight:500;display:block;font-size:12px;margin-bottom:2px}
+
+/* ---------- 主区 ---------- */
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.header{height:56px;background:#fff;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:var(--s4);padding:0 var(--s6);position:sticky;top:0;z-index:50}
+.crumb{font-size:13px;color:var(--text3);display:flex;align-items:center;gap:var(--s1)}
+.crumb b{color:var(--text);font-weight:500}
+.crumb .material-icons{font-size:15px}
+.hd-right{margin-left:auto;display:flex;align-items:center;gap:var(--s4)}
+.dirty{display:flex;align-items:center;gap:var(--s2);background:var(--warning-bg);color:#a25b00;border:1px solid #ffcf8b;padding:5px var(--s3);border-radius:20px;font-size:12px;cursor:pointer;font-weight:500}
+.dirty:hover{background:#ffefdc}
+.dirty .material-icons{font-size:15px}
+.dirty.zero{background:var(--success-bg);color:#07841f;border-color:#aff0b5}
+.icobtn{width:32px;height:32px;border-radius:var(--r-md);display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--text2)}
+.icobtn:hover{background:var(--bg)}
+.me{display:flex;align-items:center;gap:var(--s2);cursor:pointer}
+.me .av{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#415fff,#8f9bff);color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600}
+.me span{font-size:13px}
+
+.tabbar{height:38px;background:#fff;border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 var(--s4);gap:var(--s2);overflow-x:auto}
+.tg{display:flex;align-items:center;gap:6px;height:26px;padding:0 var(--s3);border-radius:var(--r-sm);font-size:12px;color:var(--text2);cursor:pointer;background:var(--bg);white-space:nowrap}
+.tg:hover{color:var(--text)}
+.tg.on{background:var(--theme-light);color:var(--theme);font-weight:500}
+.tg .x{font-size:14px;opacity:.5}
+.tg .dot{width:6px;height:6px;border-radius:50%;background:var(--warning)}
+.tg.on .dot{background:var(--theme)}
+
+.content{flex:1;padding:var(--s6);overflow-x:hidden}
+.page{display:block;scroll-margin-top:112px}
+.page.on{display:block}
+body.single .page{display:none}
+body.single .page.on{display:block}
+body.single .psec{display:none}
+.psec{display:flex;align-items:center;gap:var(--s3);margin:var(--s10) 0 var(--s4);padding-bottom:var(--s3);border-bottom:2px solid var(--border);scroll-margin-top:112px}
+.psec:first-child{margin-top:0}
+.psec .num{width:30px;height:30px;border-radius:var(--r-md);background:var(--theme);color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;flex-shrink:0}
+.psec b{font-size:15px;display:block}
+.psec i{font-style:normal;font-size:11px;color:var(--text3);font-family:ui-monospace,Menlo,monospace}
+.psec .top{margin-left:auto;font-size:12px;color:var(--text3);text-decoration:none;cursor:pointer}
+.psec .top:hover{color:var(--theme)}
+a.mi{text-decoration:none}
+.mode{display:flex;border:1px solid var(--border);border-radius:var(--r-md);overflow:hidden;font-size:12px}
+.mode span{padding:5px 10px;cursor:pointer;color:var(--text2);background:#fff}
+.mode span.on{background:var(--theme);color:#fff;font-weight:500}
+.noscript-bar{background:var(--warning-bg);color:#a25b00;border:1px solid #ffcf8b;padding:var(--s3) var(--s4);border-radius:var(--r-md);font-size:12.5px;margin-bottom:var(--s4)}
+.login-wrap{max-width:880px;margin:0 auto;display:grid;grid-template-columns:1fr 380px;gap:var(--s6);align-items:center;background:#fff;border-radius:var(--r-lg);padding:var(--s10);box-shadow:0 1px 3px rgba(0,0,0,.04)}
+.login-art{height:300px;border-radius:var(--r-lg);background:linear-gradient(135deg,#415fff,#8f9bff 60%,#c3cbff);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;gap:var(--s3)}
+.login-art .material-icons{font-size:56px;opacity:.9}
+.login-box h2{font-size:20px;margin-bottom:var(--s1)}
+.login-box .sub{font-size:12px;color:var(--text3);margin-bottom:var(--s6)}
+.rule-tb td.lv{white-space:nowrap}
+.bar-mini{height:6px;border-radius:3px;background:var(--border-soft);overflow:hidden;min-width:70px}
+.bar-mini i{display:block;height:100%;background:var(--theme)}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+.ph{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:var(--s6);gap:var(--s4)}
+.ph h1{font-size:19px;font-weight:600}
+.ph p{font-size:13px;color:var(--text2);margin-top:var(--s1)}
+.spec{font-size:10px;color:#b6bcc6;font-family:ui-monospace,Menlo,monospace;margin-top:6px}
+
+/* ---------- 通用件 ---------- */
+.card{background:var(--card);border-radius:var(--r-lg);padding:var(--s6);box-shadow:0 1px 3px rgba(0,0,0,.04);margin-bottom:var(--s4)}
+.card-t{display:flex;align-items:center;gap:var(--s3);font-size:14px;font-weight:600;margin-bottom:var(--s4)}
+.card-t .material-icons{font-size:18px;color:var(--theme)}
+.card-t .op{margin-left:auto;font-size:12px;color:var(--text3);font-weight:400;cursor:pointer}
+.grid{display:grid;gap:var(--s4)}
+.g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:repeat(3,1fr)}.g4{grid-template-columns:repeat(4,1fr)}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px var(--s4);border:none;border-radius:var(--r-md);font-size:13px;cursor:pointer;font-weight:500;transition:.15s;background:var(--bg);color:var(--text2);font-family:inherit}
+.btn:hover{background:#e9ebf0}
+.btn.pri{background:var(--theme);color:#fff}.btn.pri:hover{background:var(--theme-hover)}
+.btn.ok{background:var(--success);color:#fff}
+.btn.dan{background:var(--error);color:#fff}
+.btn.gho{background:#fff;border:1px solid var(--border);color:var(--text2)}
+.btn.gho:hover{border-color:var(--theme);color:var(--theme);background:#fff}
+.btn.sm{padding:5px 10px;font-size:12px}
+.btn.xs{padding:3px 8px;font-size:11px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn .material-icons{font-size:16px}
+.tag{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:var(--r-sm);font-size:11px;font-weight:500}
+.tag.g{background:var(--success-bg);color:#07841f}.tag.o{background:var(--warning-bg);color:#a25b00}
+.tag.r{background:var(--error-bg);color:#cb272d}.tag.b{background:var(--info-bg);color:#0e42d2}
+.tag.n{background:var(--bg);color:var(--text2)}
+.tag.p{background:var(--theme-light);color:var(--theme)}
+.tag .pd{width:6px;height:6px;border-radius:50%;background:currentColor}
+.spec-tag{font-size:10px;color:#c0c6d0;font-family:ui-monospace,Menlo,monospace;background:transparent;font-weight:400}
+
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;padding:var(--s3);background:#fafbfc;color:var(--text2);font-weight:500;border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:var(--s3);border-bottom:1px solid var(--border-soft);color:var(--text)}
+tr:hover td{background:#fafbff}
+td .sub{font-size:11px;color:var(--text3);margin-top:2px}
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+
+.filt{display:flex;flex-wrap:wrap;gap:var(--s3);align-items:center;margin-bottom:var(--s4)}
+.inp{height:32px;padding:0 var(--s3);border:1px solid var(--border);border-radius:var(--r-md);font-size:13px;outline:none;background:#fff;font-family:inherit;color:var(--text)}
+.inp:focus{border-color:var(--theme)}
+.inp.w240{width:240px}.inp.w160{width:160px}.inp.w120{width:120px}.inp.full{width:100%}
+.sel{appearance:none;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='%238f959e'><path d='M7 10l5 5 5-5z'/></svg>");background-repeat:no-repeat;background-position:right 8px center;padding-right:26px}
+.fld{margin-bottom:var(--s4)}
+.fld label{display:block;font-size:12px;color:var(--text2);margin-bottom:6px;font-weight:500}
+.fld label .req{color:var(--error)}
+.fld .tip{font-size:11px;color:var(--text3);margin-top:5px}
+.fld .tip.err{color:var(--error)}
+.sect{padding:var(--s4);border:1px solid var(--border);border-radius:var(--r-lg);margin-bottom:var(--s4)}
+.sect.b-github{border-left:4px solid var(--theme)}
+.sect.b-db{border-left:4px solid #7b8cff}
+.sect h4{font-size:13px;font-weight:600;margin-bottom:var(--s1);display:flex;align-items:center;gap:var(--s2)}
+.sect h4 .material-icons{font-size:16px;color:var(--text3)}
+.sect .cap{font-size:12px;color:var(--text3);margin-bottom:var(--s4)}
+
+/* 步骤条 */
+.steps{display:flex;align-items:flex-start;padding:var(--s4) 0 var(--s6)}
+.stp{flex:1;display:flex;flex-direction:column;align-items:center;gap:var(--s2);position:relative}
+.stp .dot{width:30px;height:30px;border-radius:50%;background:#e8eaf0;color:var(--text3);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;z-index:2}
+.stp.done .dot{background:var(--theme);color:#fff}
+.stp.act .dot{background:var(--theme);color:#fff;box-shadow:0 0 0 4px var(--theme-light)}
+.stp .lb{font-size:12px;color:var(--text3);text-align:center}
+.stp.done .lb,.stp.act .lb{color:var(--text);font-weight:500}
+.stp .ds{font-size:11px;color:var(--text3);text-align:center;max-width:150px}
+.stp-line{position:absolute;top:15px;left:50%;width:100%;height:2px;background:#e8eaf0;z-index:1}
+.stp.done .stp-line{background:var(--theme)}
+.stp:last-child .stp-line{display:none}
+
+/* 代码编辑器 */
+.ed{border-radius:var(--r-md);overflow:hidden;background:var(--code-bg);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;line-height:1.7;position:relative}
+.ed-bar{height:34px;background:#252526;display:flex;align-items:center;gap:var(--s3);padding:0 var(--s3);border-bottom:1px solid #333;color:#bbb;font-size:12px}
+.ed-bar .f{display:flex;align-items:center;gap:6px}
+.ed-bar .material-icons{font-size:14px}
+.ed-bar .r{margin-left:auto;display:flex;gap:var(--s3);font-size:11px;color:#8a8a8a}
+.ed-bar .r b{color:#4ec9b0;font-weight:400}
+.ed-body{display:flex;max-height:420px;overflow:auto}
+.gutter{padding:var(--s3) 10px;text-align:right;color:var(--code-num);background:var(--code-bg);user-select:none;flex-shrink:0;font-size:12px}
+.code{padding:var(--s3) var(--s4) var(--s3) var(--s2);color:#d4d4d4;white-space:pre;flex:1}
+.code .k{color:var(--kw)}.code .s{color:var(--str)}.code .t{color:var(--typ)}
+.code .c{color:var(--com)}.code .fn{color:var(--fn)}.code .v{color:var(--var)}
+.code .err{border-bottom:2px wavy var(--error);background:rgba(245,63,63,.12)}
+.code .warn{border-bottom:2px wavy var(--warning)}
+.ln-err{background:rgba(245,63,63,.14);color:#ff8a80!important}
+.lint{border-top:1px solid #333;background:#1b1b1b;padding:var(--s2) var(--s3);display:flex;gap:var(--s4);font-size:11px;color:#999}
+.lint .e{color:#ff8a80}.lint .w{color:#e6b450}.lint .i{color:#6a9955}
+.hint{position:absolute;left:340px;top:190px;width:340px;background:#1e1e1e;border:1px solid #454545;border-radius:var(--r-sm);box-shadow:0 6px 20px rgba(0,0,0,.5);font-size:12px;overflow:hidden}
+.hint .hi{display:flex;gap:var(--s2);align-items:center;padding:5px var(--s3);background:#2a2d2e;color:#d4d4d4}
+.hint .hi .tg2{width:16px;height:16px;border-radius:3px;background:#4ec9b0;color:#000;font-size:9px;display:flex;align-items:center;justify-content:center;font-weight:700}
+.hint .hd{padding:var(--s3);border-top:1px solid #333;color:#a0a0a0;font-family:inherit;white-space:normal;line-height:1.5}
+.hint .hd b{color:#d4d4d4;font-weight:600}
+
+/* Diff */
+.diff{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:#333;font-family:ui-monospace,Menlo,monospace;font-size:12px;line-height:1.65}
+.diff .col{background:var(--code-bg)}
+.diff .h{height:30px;background:#252526;color:#999;display:flex;align-items:center;padding:0 var(--s3);font-size:11px;gap:6px}
+.diff .l{padding:0 var(--s3);white-space:pre;color:#c6c6c6;display:flex}
+.diff .l .n{color:var(--code-num);width:26px;flex-shrink:0;text-align:right;padding-right:10px;user-select:none}
+.diff .del{background:rgba(245,63,63,.16)}
+.diff .add{background:rgba(46,160,67,.16)}
+.diff .del .n{color:#ff8a80}.diff .add .n{color:#7ee787}
+
+/* 图片网格 */
+.mgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--s4)}
+.mi-card{background:#fff;border:1px solid var(--border);border-radius:var(--r-lg);overflow:hidden;transition:.15s}
+.mi-card:hover{box-shadow:0 4px 16px rgba(0,0,0,.09);border-color:#d4d9e6}
+.mi-th{height:118px;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.75);position:relative}
+.mi-th .material-icons{font-size:34px}
+.mi-th .ref{position:absolute;top:8px;right:8px;background:rgba(0,0,0,.55);color:#fff;font-size:10px;padding:2px 7px;border-radius:10px}
+.mi-th .ref.zero{background:rgba(134,144,156,.75)}
+.mi-bd{padding:var(--s3)}
+.mi-nm{font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mi-mt{font-size:11px;color:var(--text3);margin-top:3px;display:flex;gap:var(--s2)}
+.mi-ops{display:flex;gap:6px;padding:0 var(--s3) var(--s3)}
+.mi-ops .btn{flex:1;justify-content:center}
+.up-zone{border:2px dashed var(--border);border-radius:var(--r-lg);padding:var(--s6);text-align:center;color:var(--text3);cursor:pointer;transition:.15s;background:#fbfcfe}
+.up-zone:hover{border-color:var(--theme);background:var(--theme-light);color:var(--theme)}
+.up-zone .material-icons{font-size:34px;display:block;margin:0 auto var(--s2)}
+
+/* 时间线 */
+.tl{position:relative;padding-left:var(--s6)}
+.tl:before{content:'';position:absolute;left:5px;top:6px;bottom:6px;width:2px;background:var(--border)}
+.tl-i{position:relative;padding-bottom:var(--s6)}
+.tl-i:last-child{padding-bottom:0}
+.tl-d{position:absolute;left:calc(-1 * var(--s6) + 1px);top:5px;width:11px;height:11px;border-radius:50%;background:#fff;border:2px solid var(--border)}
+.tl-d.g{border-color:var(--success);background:var(--success)}
+.tl-d.r{border-color:var(--error);background:var(--error)}
+.tl-d.b{border-color:var(--info);background:var(--info)}
+.tl-d.spin{border-color:var(--info);border-right-color:transparent;animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.tl-h{display:flex;align-items:center;gap:var(--s3);font-size:13px;font-weight:500}
+.tl-m{font-size:12px;color:var(--text2);margin-top:var(--s1)}
+.tl-f{font-size:11px;color:var(--text3);margin-top:5px;display:flex;gap:var(--s3);align-items:center;flex-wrap:wrap}
+
+/* 告警条 */
+.alert{display:flex;gap:var(--s3);padding:var(--s3) var(--s4);border-radius:var(--r-md);font-size:13px;margin-bottom:var(--s4);align-items:flex-start}
+.alert .material-icons{font-size:18px;flex-shrink:0}
+.alert.r{background:var(--error-bg);color:#cb272d;border:1px solid #fdbcba}
+.alert.o{background:var(--warning-bg);color:#a25b00;border:1px solid #ffcf8b}
+.alert.b{background:var(--info-bg);color:#0e42d2;border:1px solid #94bfff}
+.alert.g{background:var(--success-bg);color:#07841f;border:1px solid #aff0b5}
+.alert b{display:block;margin-bottom:2px}
+.alert .x{margin-left:auto;cursor:pointer;opacity:.6}
+.stat{background:#fff;border-radius:var(--r-lg);padding:var(--s4) var(--s6);border-left:3px solid var(--theme)}
+.stat .v{font-size:26px;font-weight:700;line-height:1.2}
+.stat .l{font-size:12px;color:var(--text3);margin-top:var(--s1)}
+.stat .d{font-size:11px;color:var(--success);margin-top:var(--s1)}
+.stat.w{border-left-color:var(--warning)}.stat.r{border-left-color:var(--error)}.stat.g{border-left-color:var(--success)}
+
+.mask{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:999}
+.mask.on{display:flex}
+.mdl{width:620px;background:#fff;border-radius:var(--r-lg);overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.mdl-h{padding:var(--s4) var(--s6);border-bottom:1px solid var(--border);font-size:15px;font-weight:600;display:flex;align-items:center;gap:var(--s3)}
+.mdl-h .material-icons{color:var(--error)}
+.mdl-b{padding:var(--s6);font-size:13px;max-height:400px;overflow:auto}
+.mdl-f{padding:var(--s4) var(--s6);border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:var(--s3);background:#fafbfc}
+.ckl{list-style:none;font-size:12.5px}
+.ckl li{padding:var(--s2) 0;border-bottom:1px dashed var(--border-soft);display:flex;gap:var(--s2);align-items:flex-start}
+.ckl li:last-child{border:0}
+.ckl .material-icons{font-size:15px;color:var(--error);flex-shrink:0;margin-top:1px}
+.pg{display:flex;gap:6px;justify-content:flex-end;padding-top:var(--s4);font-size:12px;color:var(--text3);align-items:center}
+.pg .pbn{min-width:28px;height:28px;border-radius:var(--r-sm);display:flex;align-items:center;justify-content:center;cursor:pointer;border:1px solid var(--border)}
+.pg .pbn.on{background:var(--theme);color:#fff;border-color:var(--theme)}
+.toast{position:fixed;top:70px;left:50%;transform:translateX(-50%);padding:10px var(--s6);background:rgba(0,0,0,.8);color:#fff;border-radius:20px;font-size:13px;z-index:9999;opacity:0;transition:.3s;pointer-events:none}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- ============ 侧边栏 ============ -->
+<aside class="sidebar">
+  <div class="logo">
+    <div class="logo-mark"><span class="material-icons">edit_note</span></div>
+    <div><div class="logo-text">博客管理后台</div><div class="logo-sub">Valaxy · my-blog</div></div>
+  </div>
+  <nav class="menu">
+    <div class="grp">总览</div>
+    <a class="mi" href="#sec-dash" data-p="dash" onclick="return jump(event,this)"><span class="material-icons">dashboard</span>概览</a>
+    <div class="grp">内容</div>
+    <a class="mi on" href="#sec-posts" data-p="posts" onclick="return jump(event,this)"><span class="material-icons">article</span>文章管理<span class="bdg">3</span></a>
+    <a class="mi" href="#sec-taxonomy" data-p="taxonomy" onclick="return jump(event,this)"><span class="material-icons">sell</span>分类与标签</a>
+    <div class="grp">配置</div>
+    <a class="mi" href="#sec-config" data-p="config" onclick="return jump(event,this)"><span class="material-icons">code</span>站点配置</a>
+    <a class="mi" href="#sec-schema" data-p="schema" onclick="return jump(event,this)"><span class="material-icons">schema</span>字段契约</a>
+    <div class="grp">发布</div>
+    <a class="mi" href="#sec-changes" data-p="changes" onclick="return jump(event,this)"><span class="material-icons">inventory_2</span>草稿集<span class="bdg warn">3</span></a>
+    <a class="mi" href="#sec-deploy" data-p="deploy" onclick="return jump(event,this)"><span class="material-icons">rocket_launch</span>部署记录</a>
+    <div class="grp">资源</div>
+    <a class="mi" href="#sec-media" data-p="media" onclick="return jump(event,this)"><span class="material-icons">images</span>图片库</a>
+    <a class="mi" href="#sec-lint" data-p="lint" onclick="return jump(event,this)"><span class="material-icons">verified_user</span>质检报告<span class="bdg warn">7</span></a>
+    <div class="grp">系统</div>
+    <a class="mi" href="#sec-settings" data-p="settings" onclick="return jump(event,this)"><span class="material-icons">settings</span>系统设置</a>
+    <a class="mi" href="#sec-onboard" data-p="onboard" onclick="return jump(event,this)"><span class="material-icons">assignment_turned_in</span>初始化向导</a>
+    <a class="mi" href="#sec-login" data-p="login" onclick="return jump(event,this)"><span class="material-icons">login</span>登录与认证态</a>
+  </nav>
+  <div class="side-foot">
+    <b>github.com/yourname/my-blog</b>分支 main · 已连接 2 天
+  </div>
+</aside>
+
+<!-- ============ 主区 ============ -->
+<div class="main">
+  <header class="header">
+    <div class="crumb"><span class="material-icons">home</span><span>内容</span><span class="material-icons">chevron_right</span><b>文章管理</b></div>
+    <div class="hd-right">
+      <div class="dirty" onclick="showToast('已跳转到草稿集')">
+        <span class="material-icons">warning_amber</span>3 个未提交改动
+        <span class="material-icons" style="font-size:14px">chevron_right</span>
+      </div>
+      <div class="icobtn" title="Neon/PG 投影状态" onclick="showToast('数据投影：已同步至 commit 8f3a2c1（3 分钟前）')"><span class="material-icons">storage</span></div>
+      <div class="mode"><span class="on" id="m-all" onclick="setMode(0)">全部模块</span><span id="m-one" onclick="setMode(1)">单页模式</span></div>
+      <div class="icobtn" title="切换深色" onclick="showToast('原型未实现主题切换')"><span class="material-icons">dark_mode</span></div>
+      <div class="me"><div class="av">Y</div><span>Owner</span><span class="material-icons" style="font-size:16px;color:#bbb">expand_more</span></div>
+    </div>
+  </header>
+
+  <div class="tabbar">
+    <a class="tg" href="#sec-dash" style="text-decoration:none"><span class="material-icons" style="font-size:14px">dashboard</span>概览<span class="x material-icons">close</span></a>
+    <a class="tg on" href="#sec-posts" style="text-decoration:none"><span class="material-icons" style="font-size:14px">article</span>文章管理<span class="x material-icons">close</span></a>
+    <a class="tg" href="#sec-changes" style="text-decoration:none"><span class="dot"></span>草稿集（3）<span class="x material-icons">close</span></a>
+    <a class="tg" href="#sec-deploy" style="text-decoration:none"><span class="material-icons" style="font-size:14px">rocket_launch</span>部署记录<span class="x material-icons">close</span></a>
+    <div class="icobtn" style="width:26px;height:26px;margin-left:auto" onclick="showToast('关闭全部标签')"><span class="material-icons" style="font-size:16px">close_fullscreen</span></div>
+  </div>
+
+  <div class="content" id="top">
+    <noscript><div class="noscript-bar"><b>当前环境未执行 JavaScript。</b>原型已改为默认平铺全部模块，向下滚动即可依次查看；左侧菜单为锚点跳转，同样无需 JS。弹窗与 Toast 等交互需要 JS。</div></noscript>
+
+  <!-- ========== P1 概览 ========== -->
+  <div class="psec" id="sec-dash"><span class="num">01</span><div><b>概览</b><i>views/dashboard · DRR-02 / G6</i></div><a class="top" href="#top">↑ 回到顶部</a></div>
+  <section class="page" id="p-dash">
+    <div class="ph"><div><h1>概览</h1><p>仓库健康度、待办事项与最近部署。</p><div class="spec">views/dashboard · DRR-02 / G6</div></div>
+      <button class="btn pri" onclick="showToast('打开新建文章')"><span class="material-icons">add</span>写新文章</button>
+    </div>
+    <div class="grid g4" style="margin-bottom:var(--s4)">
+      <div class="stat"><div class="v">312</div><div class="l">文章总数</div><div class="d">+4 本周</div></div>
+      <div class="stat w"><div class="v">3</div><div class="l">未提交改动</div><div class="d" style="color:var(--warning)">待发布</div></div>
+      <div class="stat g"><div class="v">98%</div><div class="l">质检通过率</div><div class="d">7 条 warn</div></div>
+      <div class="stat"><div class="v">41</div><div class="l">COS 图片</div><div class="d" style="color:var(--text3)">6 个未被引用</div></div>
+    </div>
+    <div class="grid g2">
+      <div class="card" style="margin:0">
+        <div class="card-t"><span class="material-icons">checklist</span>待办<span class="op">全部</span></div>
+        <ul class="ckl">
+          <li><span class="material-icons">error</span><div><b>L-02 缺摘要</b> — 3 篇已发布文章 description 为空<div class="spec">不影响线上，影响 SEO</div></div><button class="btn xs gho" style="margin-left:auto" onclick="showToast('已自动截取首段填充')">自动修复</button></li>
+          <li><span class="material-icons">warning</span><div><b>L-06 词表外标签</b> — <span class="mono">"Vue3"</span> 未在 taxonomy 中<div class="spec">提交将被阻断</div></div><button class="btn xs gho" style="margin-left:auto" onclick="showToast('已加入词表')">补录</button></li>
+          <li><span class="material-icons">sync_problem</span><div><b>投影滞后 18 分钟</b> — 上次同步未由 webhook 关闭<div class="spec">F-03 lagging</div></div><button class="btn xs gho" style="margin-left:auto" onclick="showToast('重建任务已提交')">重建</button></li>
+        </ul>
+      </div>
+      <div class="card" style="margin:0">
+        <div class="card-t"><span class="material-icons">rocket_launch</span>最近部署<span class="op" onclick="showToast('查看全部')">记录</span></div>
+        <div class="tl">
+          <div class="tl-i"><div class="tl-d g"></div><div><div class="tl-h">发布成功 <span class="tag g"><span class="pd"></span>succeeded</span></div><div class="tl-m">feat(post): 新增 Monaco 按需加载实践</div><div class="tl-f"><span class="mono">8f3a2c1</span><span>12 分钟前</span><span>3 个文件</span></div></div></div>
+          <div class="tl-i"><div class="tl-d r"></div><div><div class="tl-h">构建失败 <span class="tag r"><span class="pd"></span>failed</span></div><div class="tl-m">chore(config): 修改 valaxy.config.ts 插件顺序</div><div class="tl-f"><span class="mono">b71d90e</span><span>昨天 22:14</span><button class="btn xs dan" onclick="showToast('revert 提交已生成')">回滚</button></div></div></div>
+          <div class="tl-i"><div class="tl-d g"></div><div><div class="tl-h">发布成功 <span class="tag g"><span class="pd"></span>succeeded</span></div><div class="tl-m">fix(post): 修正分类拼写</div><div class="tl-f"><span class="mono">4c22ea7</span><span>2 天前</span></div></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== P2 文章管理 ========== -->
+  <div class="psec" id="sec-posts"><span class="num">02</span><div><b>文章管理</b><i>views/posts · A-01~A-09 / G1 G4</i></div><a class="top" href="#top">↑ 回到顶部</a></div>
+  <section class="page on" id="p-posts">
+    <div class="ph"><div><h1>文章管理</h1><p>列表读投影库（快），编辑单篇读仓库原文（准）。</p><div class="spec">A-01~A-09 / G1 G4 · 投影同步于 3 分钟前 · commit 8f3a2c1</div></div>
+      <div style="display:flex;gap:var(--s3)">
+        <button class="btn gho" onclick="showToast('批量操作需先勾选')"><span class="material-icons">task_alt</span>批量</button>
+        <button class="btn pri" onclick="openEditor()"><span class="material-icons">add</span>新建文章</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="filt">
+        <input class="inp w240" placeholder="搜索标题 / 正文全文…">
+        <select class="inp sel w120"><option>全部集合</option><option>posts</option><option>pages</option><option>notes</option></select>
+        <select class="inp sel w120"><option>全部状态</option><option>published</option><option>draft</option><option>pending</option><option>archived</option></select>
+        <select class="inp sel w120"><option>全部分类</option><option>技术/前端</option><option>技术/运维</option><option>随笔</option></select>
+        <input class="inp w120" type="text" placeholder="2026-12-01 ~ 现在" style="color:var(--text3)">
+        <button class="btn gho sm"><span class="material-icons" style="font-size:15px">filter_alt</span>更多字段</button>
+        <div style="margin-left:auto;font-size:12px;color:var(--text3)">共 312 篇</div>
+      </div>
+      <table>
+        <thead><tr>
+          <th style="width:28px"><input type="checkbox"></th>
+          <th>标题</th><th style="width:96px">状态</th><th style="width:130px">分类 / 标签</th>
+          <th style="width:100px">发布日期</th><th style="width:76px">字数</th><th style="width:110px">质检</th><th style="width:150px">操作</th>
+        </tr></thead>
+        <tbody>
+          <tr><td><input type="checkbox"></td>
+            <td><b>Monaco Editor 在 Vue3 中的按需加载</b><div class="sub mono">pages/posts/monaco-vue3.md · main</div></td>
+            <td><span class="tag g"><span class="pd"></span>published</span></td>
+            <td><span class="tag n">技术/前端</span><div class="sub">Vue3 · Monaco</div></td>
+            <td>2026-12-15<div class="sub">已同步</div></td><td>2,840</td>
+            <td><span class="tag g">通过</span></td>
+            <td><button class="btn xs gho" onclick="openEditor()">编辑</button> <button class="btn xs gho" onclick="showToast('查看线上页面')">查看</button> <button class="btn xs gho" style="color:var(--error)" onclick="showToast('删除将生成一次 commit')"><span class="material-icons" style="font-size:14px">delete</span></button></td></tr>
+          <tr><td><input type="checkbox"></td>
+            <td><b>从 Hexo 迁移到 Valaxy 的完整记录</b><div class="sub mono">pages/posts/hexo2valaxy.md · main</div></td>
+            <td><span class="tag o"><span class="pd"></span>draft</span></td>
+            <td><span class="tag n">技术/前端</span><div class="sub">Valaxy · 迁移</div></td>
+            <td>2026-12-14<div class="sub" style="color:var(--warning)">草稿，不进构建</div></td><td>1,120</td>
+            <td><span class="tag o">2 warn</span></td>
+            <td><button class="btn xs gho" onclick="openEditor()">编辑</button> <button class="btn xs gho" onclick="showToast('已加入草稿集，待提交')">提交</button> <button class="btn xs gho" style="color:var(--error)"><span class="material-icons" style="font-size:14px">delete</span></button></td></tr>
+          <tr><td><input type="checkbox"></td>
+            <td><b>EdgeOne Makers 部署踩坑：Node 版本</b><div class="sub mono">pages/posts/makers-node.md · main</div></td>
+            <td><span class="tag b"><span class="pd"></span>pending</span></td>
+            <td><span class="tag n">技术/运维</span><div class="sub">Makers · 部署</div></td>
+            <td>2026-12-16<div class="sub">待审稿</div></td><td>960</td>
+            <td><span class="tag r">1 error</span></td>
+            <td><button class="btn xs gho" onclick="showToast('L-05：slug 与另一篇重复')">定位</button> <button class="btn xs gho" onclick="openEditor()">编辑</button> <button class="btn xs gho" style="color:var(--error)"><span class="material-icons" style="font-size:14px">delete</span></button></td></tr>
+          <tr><td><input type="checkbox"></td>
+            <td><b>COS 服务端签名与前端直传</b><div class="sub mono">pages/posts/cos-sts.md · main</div></td>
+            <td><span class="tag g"><span class="pd"></span>published</span></td>
+            <td><span class="tag n">技术/运维</span><div class="sub" style="color:var(--error)">Vue3 <span class="mono">← 词表外</span></div></td>
+            <td>2026-12-10</td><td>3,420</td>
+            <td><span class="tag r">L-06 阻断</span></td>
+            <td><button class="btn xs gho" onclick="openEditor()">编辑</button> <button class="btn xs pri" onclick="showToast('已补录到 taxonomy.yaml')">补录标签</button> <button class="btn xs gho" style="color:var(--error)"><span class="material-icons" style="font-size:14px">delete</span></button></td></tr>
+          <tr><td><input type="checkbox"></td>
+            <td><b>关于我</b><div class="sub mono">pages/about.md</div></td>
+            <td><span class="tag n">page</span></td><td><span class="tag n">—</span></td>
+            <td>2026-08-02</td><td>420</td><td><span class="tag g">通过</span></td>
+            <td><button class="btn xs gho" onclick="openEditor()">编辑</button> <button class="btn xs gho" onclick="showToast('查看线上页面')">查看</button> <button class="btn xs gho" style="color:var(--error)"><span class="material-icons" style="font-size:14px">delete</span></button></td></tr>
+        </tbody>
+      </table>
+      <div class="pg"><span>每页 20</span><div class="pbn">‹</div><div class="pbn on">1</div><div class="pbn">2</div><div class="pbn">3</div><span>…</span><div class="pbn">16</div><div class="pbn">›</div></div>
+    </div>
+  </section>
+
+  <!-- ========== P3 文章编辑 ========== -->
+  <div class="psec" id="sec-editor"><span class="num">03</span><div><b>编辑文章</b><i>views/posts/editor · Monaco + Frontmatter 表单</i></div><a class="top" href="#top">↑ 回到顶部</a></div>
+  <section class="page" id="p-editor">
+    <div class="ph"><div><h1>编辑文章</h1><p>正文用 Monaco，frontmatter 用表单（Valaxy 的 frontmatter 本质仍是 YAML）。</p><div class="spec">A-04 / A-06 最小 diff · G2</div></div>
+      <div style="display:flex;gap:var(--s3);align-items:center">
+        <span class="tag o"><span class="material-icons" style="font-size:13px">draft</span>已存入草稿集</span>
+        <button class="btn gho" onclick="showToast('切换分栏预览')"><span class="material-icons">visibility</span>预览</button>
+        <button class="btn pri" onclick="showToast('改动已写入草稿集，未提交到仓库')"><span class="material-icons">save</span>保存到草稿集</button>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 320px;gap:var(--s4);align-items:start">
+      <div class="ed">
+        <div class="ed-bar">
+          <div class="f"><span class="material-icons">description</span>pages/posts/hexo2valaxy.md</div>
+          <div class="r"><span>Markdown</span><span>·</span><b>LF · UTF-8</b><span>·</span><span>行 4, 列 38</span></div>
+        </div>
+        <div class="ed-body">
+          <div class="gutter">1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9<br>10<br>11<br>12<br>13<br>14</div>
+<pre class="code"><span class="c"># 从 Hexo 迁移到 Valaxy</span>
+
+迁移前我纠结了两周，主要是怕主题生态对不上。
+实际做完发现真正麻烦的是 <span class="err">静态资源路径</span> 而不是主题。
+<span class="warn">frontmatter 的字段名差异</span>才是隐形成本。
+
+## 为什么迁移
+
+- Hexo 的构建速度在 300 篇以后开始明显变慢
+- 我想在文章里直接写 Vue 组件
+- Valaxy 的配置热更新对写作体验帮助很大
+
+## 目录对照
+
+| 原路径 | 新路径 |
+| --- | --- |
+| source/_posts | pages/posts |</pre>
+        </div>
+        <div class="lint"><span class="e"><span class="material-icons" style="font-size:13px;vertical-align:-2px">error</span> 1 处外链失效 L-01</span><span class="w"><span class="material-icons" style="font-size:13px;vertical-align:-2px">warning</span> 2 处建议补充 alt</span><span class="i"><span class="material-icons" style="font-size:13px;vertical-align:-2px">check</span> 语法检查通过</span></div>
+      </div>
+
+      <div class="card" style="margin:0;padding:var(--s4)">
+        <div class="card-t" style="font-size:13px"><span class="material-icons">tune</span>Frontmatter</div>
+        <div class="fld"><label>标题 <span class="req">*</span></label><input class="inp full" value="从 Hexo 迁移到 Valaxy"></div>
+        <div class="fld"><label>slug</label><input class="inp full mono" value="hexo2valaxy"><div class="tip">改 slug 会提示写入 301 重定向</div></div>
+        <div class="fld"><label>发布日期 <span class="req">*</span></label><input class="inp full" value="2026-12-14 21:30"></div>
+        <div class="fld"><label>分类</label><input class="inp full" value="技术/前端"><div class="tip">受控词表，写错会被阻断（L-06）</div></div>
+        <div class="fld"><label>标签</label>
+          <div style="border:1px solid var(--border);border-radius:var(--r-md);padding:6px;display:flex;flex-wrap:wrap;gap:6px;background:#fff">
+            <span class="tag p">Valaxy <span class="material-icons" style="font-size:12px;cursor:pointer">close</span></span>
+            <span class="tag p">迁移 <span class="material-icons" style="font-size:12px;cursor:pointer">close</span></span>
+            <span class="tag r">Vue3 <span class="material-icons" style="font-size:12px;cursor:pointer">close</span></span>
+            <input style="border:0;outline:0;font-size:12px;flex:1;min-width:60px" placeholder="输入…">
+          </div><div class="tip err">Vue3 不在词表中，提交将被阻断</div>
+        </div>
+        <div class="fld"><label>摘要 description</label><textarea class="inp full" rows="3" style="padding:var(--s3);resize:vertical">迁移前我纠结了两周，真正麻烦的是静态资源路径与 frontmatter 字段差异。</textarea><div class="tip">质检区间 70–160 字符 · 当前 42，偏短</div></div>
+        <div class="fld"><label>封面</label>
+          <div style="display:flex;gap:var(--s3);align-items:center">
+            <div style="width:72px;height:48px;border-radius:var(--r-sm);background:linear-gradient(135deg,#415fff,#8f9bff);display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.8)"><span class="material-icons">image</span></div>
+            <div style="flex:1"><button class="btn sm gho" onclick="showToast('打开图片库选择器')"><span class="material-icons" style="font-size:15px">images</span>从图片库选</button><div class="tip">来自 COS，非仓库内文件</div></div>
+          </div>
+        </div>
+        <div class="fld" style="display:flex;gap:var(--s4);margin-bottom:var(--s3)">
+          <label style="display:flex;gap:6px;align-items:center;font-size:12px;cursor:pointer"><input type="checkbox" checked>草稿 draft</label>
+          <label style="display:flex;gap:6px;align-items:center;font-size:12px;cursor:pointer"><input type="checkbox">置顶 pin</label>
+          <label style="display:flex;gap:6px;align-items:center;font-size:12px;cursor:pointer"><input type="checkbox">评论</label>
+        </div>
+        <div class="tip" style="font-size:11px;color:var(--text3);background:var(--bg);padding:var(--s3);border-radius:var(--r-sm)">
+          <b style="color:var(--text2)">未知字段保留</b>（A-07）：本文件含 1 个 Schema 未收录字段 <span class="mono">starter: true</span>，将原样保留不删除。
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== P4 站点配置 ========== -->
+  <div class="psec" id="sec-config"><span class="num">04</span><div><b>站点配置（TS 源码）</b><i>views/config · A-05 / DRR-11 / L-11</i></div><a class="top" href="#top">↑ 回到顶部</a></div>
+  <section class="page" id="p-config">
+    <div class="ph"><div><h1>站点配置</h1><p>Valaxy 配置是 TypeScript，属 Tier 2：源码编辑 + 类型提示 + 服务端二次校验，不做表单改写。</p><div class="spec">A-05 / DRR-11 / L-11 · 提交后由 webhook 回传构建结果</div></div>
+      <div style="display:flex;gap:var(--s3)"><button class="btn gho" onclick="showToast('已恢复为仓库当前版本')"><span class="material-icons">restart_alt</span>放弃修改</button>
+      <button class="btn pri" onclick="showToast('诊断未通过（1 error），提交已阻断 L-11')"><span class="material-icons">save</span>保存到草稿集</button></div>
+    </div>
+    <div class="alert b"><span class="material-icons">info</span><div><b>编辑范围说明</b>语法与类型检查在浏览器内即时进行，但<b style="display:inline">「编辑器无报错」不等于「Valaxy 构建成功」</b>。最终结果以部署记录中的 webhook 回传为准，失败可一键回滚（G6 / D-04）。</div></div>
+    <div class="grid g2" style="grid-template-columns:1fr 300px;align-items:start">
+      <div class="ed">
+        <div class="ed-bar">
+          <div class="f"><span class="material-icons">settings</span>valaxy.config.ts</div>
+          <div class="r"><span>TypeScript</span><span>·</span><span>baseSha <b>a7f1c3</b></span><span>·</span><span>Tab: 2</span></div>
+        </div>
+        <div class="ed-body">
+          <div class="gutter">1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9<br>10<br>11<br>12<br>13<br>14<br>15</div>
+<pre class="code"><span class="k">import</span> { <span class="t">defineConfig</span> } <span class="k">from</span> <span class="s">'valaxy'</span>
+<span class="k">import</span> { <span class="t">ValaxyThemeYun</span> } <span class="k">from</span> <span class="s">'@valaxyjs/theme-yun'</span>
+
+<span class="k">export default</span> <span class="t">defineConfig</span>({
+  <span class="c">// 主题与运行时配置</span>
+  <span class="v">theme</span>: <span class="t">ValaxyThemeYun</span>({
+    <span class="v">config</span>: {
+      <span class="v">nav</span>: [
+        { <span class="v">text</span>: <span class="s">'首页'</span>, <span class="v">path</span>: <span class="s">'/'</span> },
+        { <span class="v">text</span>: <span class="s">'文章'</span>, <span class="v">path</span>: <span class="s">'/posts/'</span> },
+        { <span class="v">text</span>: <span class="s">'图集'</span>, <span class="v">path</span>: <span class="s">'/gallery/'</span> }
+      ],
+      <span class="v">featuredPostCount</span>: <span class="s">6</span>,
+      <span class="err"><span class="v">searchProvder</span>: <span class="s">'pagefind'</span></span>   <span class="c">// ← 拼写错误</span>
+    }
+  })</pre>
+        </div>
+        <div class="hint">
+          <div class="hi"><span class="tg2">FI</span><b style="font-weight:400">searchProvider?</b><span style="margin-left:auto;font-size:10px;color:#888">(property) ValaxyRuntimeConfig</span></div>
+          <div class="hd"><b>searchProvider</b>: 'pagefind' | 'minisearch' | false — 全文搜索提供方。原键名 <b>searchProvder</b> 不存在，属未知属性，strict 模式下构建会失败。</div>
+        </div>
+        <div class="lint"><span class="e"><span class="material-icons" style="font-size:13px;vertical-align:-2px">error</span> L-13 “searchProvder” 不在类型中，是否指 searchProvider？</span><span class="w"><span class="material-icons" style="font-size:13px;vertical-align:-2px">warning</span> L-8 建议显式声明 path 结尾斜杠</span></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:var(--s4)">
+        <div class="card" style="margin:0">
+          <div class="card-t" style="font-size:13px"><span class="material-icons">description</span>配置文件清单</div>
+          <div style="font-size:12px;display:flex;flex-direction:column;gap:var(--s3)">
+            <div style="display:flex;align-items:center;gap:var(--s2)"><span class="material-icons" style="font-size:15px;color:var(--theme)">description</span><span class="mono" style="flex:1">valaxy.config.ts</span><span class="tag p">源码</span></div>
+            <div style="display:flex;align-items:center;gap:var(--s2)"><span class="material-icons" style="font-size:15px;color:var(--theme)">description</span><span class="mono" style="flex:1">site.config.ts</span><span class="tag p">源码</span></div>
+            <div style="display:flex;align-items:center;gap:var(--s2);opacity:.6"><span class="material-icons" style="font-size:15px">lock</span><span class="mono" style="flex:1">.github/workflows</span><span class="tag n">禁改</span></div>
+            <div style="display:flex;align-items:center;gap:var(--s2);opacity:.6"><span class="material-icons" style="font-size:15px">lock</span><span class="mono" style="flex:1">package.json</span><span class="tag n">禁改</span></div>
+            <div style="display:flex;align-items:center;gap:var(--s2)"><span class="material-icons" style="font-size:15px;color:var(--success)">schema</span><span class="mono" style="flex:1">schema/frontmatter.yaml</span><span class="tag g">表单</span></div>
+          </div>
+          <div class="tip" style="margin-top:var(--s4)">禁改清单来自 10.2：防止「改仓库 → 前台 CI 执行恶意代码」提权链。</div>
+        </div>
+        <div class="card" style="margin:0">
+          <div class="card-t" style="font-size:13px"><span class="material-icons">policy</span>提交门禁</div>
+          <ul class="ckl">
+            <li><span class="material-icons" style="color:var(--error)">cancel</span><div>L-11 TS 诊断<div class="spec">1 error → 阻断</div></div></li>
+            <li><span class="material-icons" style="color:var(--success)">check_circle</span><div>服务端二次语法校验<div class="spec">不依赖前端 Monaco</div></div></li>
+            <li><span class="material-icons" style="color:var(--success)">check_circle</span><div>baseSha 一致<div class="spec">a7f1c3 未变更</div></div></li>
+          </ul>
+          <button class="btn sm gho" style="width:100%;justify-content:center;margin-top:var(--s3)" onclick="showToast('已应用建议修复：searchProvder → searchProvider')"><span class="material-icons" style="font-size:15px">auto_fix_high</span>应用建议修复</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== P5 草稿集 ========== -->
+  <div class="psec" id="sec-changes"><span class="num">05</span><div><b>草稿集与提交</b><i>views/changeset · S-01~S-07 / G5</i></div><a class="top" href="#top">↑ 回到顶部</a></div>
+  <section class="page" id="p-changes">
+    <div class="ph"><div><h1>草稿集</h1><p>全后台只有一个草稿集（Q-G），改动先落库、确认后才推送 GitHub；任一文件冲突则整体不提交。</p><div class="spec">S-01~S-07 / DRR-08 Trees 单 commit / G5</div></div>
+      <div style="display:flex;gap:var(--s3)"><button class="btn gho" onclick="showToast('已丢弃全部草稿改动，需二次确认')"><span class="material-icons">delete_sweep</span>丢弃</button>
+      <button class="btn pri" onclick="showToast('valaxy.config.ts baseSha 已变更 → 整体不提交（S-04）')"><span class="material-icons">cloud_upload</span>提交并推送（3）</button></div>
+    </div>
+    <div class="alert r"><span class="material-icons">error</span><div><b>提交被阻断：检测到 1 处并发冲突</b>仓库中 <span class="mono">valaxy.config.ts</span> 的 blob SHA 已由 a7f1c3 变为 e92b40（你在本地终端改过）。为保证原子性，<b style="display:inline">本次 3 个文件全部未提交</b>。</div><span class="material-icons x" onclick="this.closest('.alert').remove()">close</span></div>
+    <div class="card">
+      <div class="card-t"><span class="material-icons">inventory_2</span>改动清单<span class="op">展开全部 diff</span></div>
+      <table>
+        <thead><tr><th style="width:110px">类型</th><th>文件路径</th><th style="width:90px">+/-</th><th style="width:130px">SHA 复核</th><th style="width:120px">校验</th><th style="width:150px">操作</th></tr></thead>
+        <tbody>
+          <tr><td><span class="tag g"><span class="pd"></span>新增</span></td><td class="mono">pages/posts/hexo2valaxy.md</td><td class="mono" style="color:var(--success)">+186 / -0</td>
+            <td><span class="tag g">一致</span></td><td><span class="tag o">2 warn</span></td>
+            <td><button class="btn xs gho" onclick="showToast('展开 diff 视图')">Diff</button> <button class="btn xs gho" onclick="showToast('已从草稿集移除该文件，不影响仓库')">取消</button></td></tr>
+          <tr style="background:#fff8f8"><td><span class="tag b"><span class="pd"></span>修改</span></td><td class="mono">valaxy.config.ts<div class="sub">第 13 行 searchProvder 拼写错误</div></td><td class="mono" style="color:var(--success)">+3 / -1</td>
+            <td><span class="tag r">冲突</span></td><td><span class="tag r">L-11 error</span></td>
+            <td><button class="btn xs pri" onclick="document.getElementById('cf').classList.add('on')">解决冲突</button> <button class="btn xs gho">取消</button></td></tr>
+          <tr><td><span class="tag b"><span class="pd"></span>修改</span></td><td class="mono">schema/frontmatter.yaml<div class="sub">补录标签 Vue3</div></td><td class="mono" style="color:var(--success)">+1 / -0</td>
+            <td><span class="tag g">一致</span></td><td><span class="tag g">通过</span></td>
+            <td><button class="btn xs gho" onclick="showToast('展开 diff 视图')">Diff</button> <button class="btn xs gho">取消</button></td></tr>
+        </tbody>
+      </table>
+      <div style="margin-top:var(--s4);display:flex;gap:var(--s3);align-items:center">
+        <input class="inp w240" value="feat(post): 新增 Hexo 迁移记录 + 补录标签" style="flex:1">
+        <span class="tag n"><span class="material-icons" style="font-size:13px">account_tree</span>单 commit · Trees API</span>
+        <span class="tag n">目标分支 <b style="margin-left:2px">main</b></span>
+      </div>
+      <div class="tip" style="margin-top:var(--s3);font-size:11px;color:var(--text3)">只有主分支提交才会自动触发 Makers 部署（11.1）。若提交到其他分支，部署与 webhook 都不会发生。</div>
+    </div>
+
+    <div class="card">
+      <div class="card-t"><span class="material-icons">difference</span>总 Diff 预览（Monaco DiffEditor）</div>
+      <div class="diff">
+        <div class="col"><div class="h"><span class="material-icons" style="font-size:14px">arrow_back</span>仓库版本 baseSha a7f1c3</div>
+          <div class="l"><span class="n">12</span>      <span class="v">featuredPostCount</span>: <span class="s">6</span>,</div>
+          <div class="l del"><span class="n">13</span>      <span class="v">searchProvder</span>: <span class="s">'pagefind'</span></div>
+          <div class="l"><span class="n">14</span>    }</div>
+          <div class="l"><span class="n">15</span>  })</div>
+        </div>
+        <div class="col"><div class="h"><span class="material-icons" style="font-size:14px">arrow_forward</span>草稿版本（本次改动）</div>
+          <div class="l"><span class="n">12</span>      <span class="v">featuredPostCount</span>: <span class="s">6</span>,</div>
+          <div class="l add"><span class="n">13</span>      <span class="v">searchProvider</span>: <span class="s">'pagefind'</span>,</div>
+          <div class="l add"><span class="n">14</span>      <span class="v">preservePath</span>: <span class="k">true</span></div>
+          <div class="l"><span class="n">15</span>    }</div>
+          <div class="l"><span class="n">16</span>  })</div>
+        </div>
+      </div>
+      <div class="tip" style="margin-top:var(--s3);font-size:11px;color:var(--text3)">最小 diff 验证（G2）：只改了一个键名，字段顺序、注释、引号风格、缩进全部保留。</div>
+    </div>
+  </section>
+
+  <!-- ========== P6 图片库 ========== -->
+  <div class="psec" id="sec-media"><span class="num">06</span><div><b>图片库（腾讯云 COS）</b><i>views/media · M-01~M-07 / G8 G10</i></div><a class="top" href="#top">↑ 回到顶部</a></div>
+  <section class="page" id="p-media">
+    <div class="ph"><div><h1>图片库</h1><p>图片存腾讯云 COS（公有读私有写），不入仓库；路径由服务端生成防覆盖；删除前做引用检查。</p><div class="spec">M-01~M-07 / G8 G10 / DRR-10 / DRR-15</div></div>
+      <div style="display:flex;gap:var(--s3)"><button class="btn gho" onclick="showToast('已筛选出未被引用的 6 个文件')"><span class="material-icons">filter_alt_off</span>筛选未引用</button>
+      <button class="btn pri" onclick="showToast('已向服务端申请 STS 临时密钥并开始直传')"><span class="material-icons">cloud_upload</span>上传图片</button></div>
+    </div>
+    <div class="grid g2" style="grid-template-columns:1fr 340px;align-items:start">
+      <div>
+        <div class="up-zone" onclick="showToast('服务端生成随机 Key → STS 最小权限签名 → 浏览器直传 COS')">
+          <span class="material-icons">cloud_upload</span>
+          <div style="font-size:13px;color:var(--text2)">拖拽文件到此处，或直接粘贴剪贴板图片</div>
+          <div style="font-size:11px;margin-top:var(--s2)">支持 png / jpg / jpeg / webp / gif，单文件 ≤ 10MB · SVG 已禁用（XSS）</div>
+        </div>
+        <div class="mgrid" style="margin-top:var(--s4)">
+          <div class="mi-card"><div class="mi-th" style="background:linear-gradient(135deg,#415fff,#7b8cff)"><span class="material-icons">image</span><span class="ref">被 2 篇引用</span></div>
+            <div class="mi-bd"><div class="mi-nm">hexo2valaxy-cover.png</div><div class="mi-mt"><span>1280×720</span><span>·</span><span>324 KB</span></div></div>
+            <div class="mi-ops"><button class="btn xs gho" onclick="showToast('已复制：![hexo2valaxy-cover](https://img.example.com/blog/2026/12/hexo2valaxy-cover.png)')"><span class="material-icons" style="font-size:14px">content_copy</span>MD</button><button class="btn xs gho" onclick="showToast('预览大图')">预览</button><button class="btn xs gho" style="color:var(--text3)"><span class="material-icons" style="font-size:14px">delete</span></button></div></div>
+          <div class="mi-card"><div class="mi-th" style="background:linear-gradient(135deg,#ff7d00,#ffb057)"><span class="material-icons">data_usage</span><span class="ref">被 1 篇引用</span></div>
+            <div class="mi-bd"><div class="mi-nm">monaco-worker-split.png</div><div class="mi-mt"><span>1440×900</span><span>·</span><span>612 KB</span></div></div>
+            <div class="mi-ops"><button class="btn xs gho" onclick="showToast('已复制 MD 链接')"><span class="material-icons" style="font-size:14px">content_copy</span>MD</button><button class="btn xs gho">预览</button><button class="btn xs gho" style="color:var(--text3)"><span class="material-icons" style="font-size:14px">delete</span></button></div></div>
+          <div class="mi-card"><div class="mi-th" style="background:linear-gradient(135deg,#00b42a,#4dd163)"><span class="material-icons">dns</span><span class="ref zero">未被引用</span></div>
+            <div class="mi-bd"><div class="mi-nm">makers-node-version.png</div><div class="mi-mt"><span>1024×640</span><span>·</span><span>188 KB</span></div></div>
+            <div class="mi-ops"><button class="btn xs gho" onclick="showToast('已复制 MD 链接')"><span class="material-icons" style="font-size:14px">content_copy</span>MD</button><button class="btn xs gho">预览</button><button class="btn xs gho" style="color:var(--error)" onclick="document.getElementById('dm').classList.add('on')">删除</button></div></div>
+          <div class="mi-card"><div class="mi-th" style="background:linear-gradient(135deg,#165dff,#6aa1ff)"><span class="material-icons">cloud</span><span class="ref">被 3 篇引用</span></div>
+            <div class="mi-bd"><div class="mi-nm">cos-sts-flow.png</div><div class="mi-mt"><span>1600×900</span><span>·</span><span>740 KB</span></div></div>
+            <div class="mi-ops"><button class="btn xs gho" onclick="showToast('已复制 MD 链接')"><span class="material-icons" style="font-size:14px">content_copy</span>MD</button><button class="btn xs gho">预览</button><button class="btn xs gho" style="color:var(--text3)"><span class="material-icons" style="font-size:14px">delete</span></button></div></div>
+          <div class="mi-card"><div class="mi-th" style="background:linear-gradient(135deg,#722ed1,#a871e3)"><span class="material-icons">wallpaper</span><span class="ref zero">未被引用</span></div>
+            <div class="mi-bd"><div class="mi-nm">banner-2026-12.jpg</div><div class="mi-mt"><span>1920×1080</span><span>·</span><span>1.2 MB</span></div></div>
+            <div class="mi-ops"><button class="btn xs gho" onclick="showToast('已复制 MD 链接')"><span class="material-icons" style="font-size:14px">content_copy</span>MD</button><button class="btn xs gho">预览</button><button class="btn xs gho" style="color:var(--error)" onclick="document.getElementById('dm').classList.add('on')">删除</button></div></div>
+          <div class="mi-card"><div class="mi-th" style="background:#f2f3f5;color:#c9cdd4"><span class="material-icons">broken_image</span><span class="ref zero" style="background:rgba(245,63,63,.85)">域名失效</span></div>
+            <div class="mi-bd"><div class="mi-nm">old-screenshot.png</div><div class="mi-mt"><span>—</span><span>·</span><span>310 KB</span></div><div class="tip err" style="font-size:11px;margin-top:4px">L-09 自定义域名 HEAD 失败</div></div>
+            <div class="mi-ops"><button class="btn xs gho" disabled>MD</button><button class="btn xs gho">详情</button><button class="btn xs gho" style="color:var(--error)"><span class="material-icons" style="font-size:14px">delete</span></button></div></div>
+          <div class="mi-card"><div class="mi-th" style="background:linear-gradient(135deg,#0fc6c2,#66e0dd)"><span class="material-icons">table_chart</span><span class="ref">被 1 篇引用</span></div>
+            <div class="mi-bd"><div class="mi-nm">framework-compare.png</div><div class="mi-mt"><span>1280×800</span><span>·</span><span>420 KB</span></div></div>
+            <div class="mi-ops"><button class="btn xs gho" onclick="showToast('已复制 MD 链接')"><span class="material-icons" style="font-size:14px">content_copy</span>MD</button><button class="btn xs gho">预览</button><button class="btn xs gho" style="color:var(--text3)"><span class="material-icons" style="font-size:14px">delete</span></button></div></div>
+          <div class="mi-card"><div class="mi-th" style="background:linear-gradient(135deg,#f759ab,#fb8c8c)"><span class="material-icons">photo_camera</span><span class="ref">被 1 篇引用</span></div>
+            <div class="mi-bd"><div class="mi-nm">daily-1215.jpg</div><div class="mi-mt"><span>1080×1440</span><span>·</span><span>860 KB</span></div></div>
+            <div class="mi-ops"><button class="btn xs gho" onclick="showToast('已复制 MD 链接')"><span class="material-icons" style="font-size:14px">content_copy</span>MD</button><button class="btn xs gho">预览</button><button class="btn xs gho" style="color:var(--text3)"><span class="material-icons" style="font-size:14px">delete</span></button></div></div>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:var(--s4)">
+        <div class="card" style="margin:0">
+          <div class="card-t" style="font-size:13px"><span class="material-icons">content_copy</span>复制格式</div>
+          <div style="display:flex;flex-direction:column;gap:var(--s3);font-size:12px">
+            <button class="btn sm gho" style="justify-content:flex-start" onclick="showToast('已复制 Markdown 格式')"><span class="material-icons" style="font-size:15px">check</span>Markdown ![alt](url)</button>
+            <button class="btn sm gho" style="justify-content:flex-start" onclick="showToast('已复制 HTML 格式')"><span class="material-icons" style="font-size:15px">radio_button_unchecked</span>HTML &lt;img&gt;</button>
+            <button class="btn sm gho" style="justify-content:flex-start" onclick="showToast('已复制纯链接')"><span class="material-icons" style="font-size:15px">radio_button_unchecked</span>纯 URL</button>
+            <button class="btn sm gho" style="justify-content:flex-start" onclick="showToast('已复制带宽高版本')"><span class="material-icons" style="font-size:15px">radio_button_unchecked</span>Markdown + 宽高</button>
+          </div>
+          <div class="tip" style="margin-top:var(--s3);font-size:11px">当前框架 Valaxy 推荐 Markdown 格式；alt 默认取文件名去扩展名，可改。</div>
+        </div>
+        <div class="card" style="margin:0">
+          <div class="card-t" style="font-size:13px"><span class="material-icons">verified_user</span>上传安全</div>
+          <ul class="ckl">
+            <li><span class="material-icons" style="color:var(--success)">check_circle</span><div>COS Key 由服务端生成<div class="spec">客户端无法指定文件名（防覆盖）</div></div></li>
+            <li><span class="material-icons" style="color:var(--success)">check_circle</span><div>STS 仅授予上传权限<div class="spec">不含 DeleteObject</div></div></li>
+            <li><span class="material-icons" style="color:var(--success)">check_circle</span><div>大小/类型写入 policy condition<div class="spec">超限返回 403</div></div></li>
+            <li><span class="material-icons" style="color:var(--success)">check_circle</span><div>直传不经云函数<div class="spec">规避 Makers 413 请求体限制</div></div></li>
+          </ul>
+        </div>
+        <div class="card" style="margin:0">
+          <div class="card-t" style="font-size:13px"><span class="material-icons">query_stats</span>用量</div>
+          <div style="font-size:12px;color:var(--text2);display:flex;flex-direction:column;gap:var(--s3)">
+            <div style="display:flex;justify-content:space-between"><span>对象数</span><b style="color:var(--text)">41</b></div>
+            <div style="display:flex;justify-content:space-between"><span>占用存储</span><b style="color:var(--text)">18.4 MB</b></div>
+            <div style="display:flex;justify-content:space-between"><span>未被引用</span><b style="color:var(--warning)">6</b></div>
+            <div style="display:flex;justify-content:space-between"><span>版本控制</span><span class="tag g">已开启</span></div>
+          </div>
+          <div class="tip" style="margin-top:var(--s3);font-size:11px">图片不入 Git（DRR-10），版本控制 + 每日台账导出作为补偿（12.3）。</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== P7 部署记录 ========== -->
+  <div class="psec" id="sec-deploy"><span class="num">07</span><div><b>部署记录（Webhook）</b><i>views/deploy · G6 / D-01~D-07</i></div><a class="top" href="#top">↑ 回到顶部</a></div>
+  <section class="page" id="p-deploy">
+    <div class="ph"><div><h1>部署记录</h1><p>状态由 Makers Webhook 回传驱动：created → building → succeeded / failed，超时标 stale。</p><div class="spec">G6 / D-01~D-07 / DRR-16 · 端点 /api/webhook/makers</div></div>
+      <div style="display:flex;gap:var(--s3)"><button class="btn gho" onclick="showToast('已重新校验最近 5 条事件签名')"><span class="material-icons">how_to_reg</span>自检 Webhook</button>
+      <button class="btn pri" onclick="showToast('已触发全量投影重建（maxDuration 已配 60s）')"><span class="material-icons">sync</span>重建投影</button></div>
+    </div>
+    <div class="alert r"><span class="material-icons">error</span><div><b>commit b71d90e 构建失败（deployment.failed）</b>日志显示 <span class="mono">Unknown option "searchProvder"</span> — 与草稿集中 L-11 命中的是同一个问题。建议先修复配置再提交，或直接回滚该 commit。</div>
+      <button class="btn sm dan" style="margin-left:auto;flex-shrink:0" onclick="showToast('已生成 revert commit 并推送到 main')">回滚</button><span class="material-icons x" onclick="this.closest('.alert').remove()">close</span></div>
+
+    <div class="card">
+      <div class="card-t"><span class="material-icons">history</span>提交与部署历史<span class="op">仅看失败</span></div>
+      <table>
+        <thead><tr><th style="width:110px">Commit</th><th>说明</th><th style="width:76px">文件</th><th style="width:76px">时间</th><th style="width:120px">部署状态</th><th style="width:96px">耗时</th><th style="width:130px">操作</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">8f3a2c1</td><td><b>feat(post): 新增 Monaco 按需加载实践</b><div class="sub">事件 deployment.succeeded · 12 分钟前</div></td><td>3</td><td>12 分钟前</td>
+            <td><span class="tag g"><span class="pd"></span>已上线</span></td><td>2m 41s</td>
+            <td><button class="btn xs gho" onclick="showToast('查看 Makers 构建日志')">日志</button> <button class="btn xs gho" onclick="showToast('新标签打开线上地址')">线上</button></td></tr>
+          <tr><td class="mono">e1c47b9</td><td><b>fix(media): 修正图片 alt 缺失</b><div class="sub">事件 deployment.created · 收到后未收到终态</div></td><td>1</td><td>3 分钟前</td>
+            <td><span class="tag b"><span class="material-icons" style="font-size:12px">autorenew</span>构建中</span></td><td>—</td>
+            <td><button class="btn xs gho" onclick="showToast('正在查询部署状态…')">刷新</button> <button class="btn xs gho">日志</button></td></tr>
+          <tr style="background:#fff8f8"><td class="mono">b71d90e</td><td><b>chore(config): 调整插件顺序</b><div class="sub" style="color:var(--error)">Unknown option "searchProvder" (L-11 曾预警)</div></td><td>1</td><td>昨天 22:14</td>
+            <td><span class="tag r"><span class="pd"></span>构建失败</span></td><td>1m 02s</td>
+            <td><button class="btn xs dan" onclick="showToast('revert commit 已生成')">回滚</button> <button class="btn xs gho">日志</button></td></tr>
+          <tr><td class="mono">4c22ea7</td><td><b>fix(post): 修正分类拼写 categories</b></td><td>6</td><td>2 天前</td>
+            <td><span class="tag g"><span class="pd"></span>已上线</span></td><td>2m 18s</td>
+            <td><button class="btn xs gho">日志</button> <button class="btn xs gho">线上</button></td></tr>
+          <tr><td class="mono">90af3d2</td><td><b>docs: 补录 taxonomy 词表</b><div class="sub">超时未收到终态事件</div></td><td>1</td><td>5 天前</td>
+            <td><span class="tag o"><span class="pd"></span>状态未知</span></td><td>—</td>
+            <td><button class="btn xs gho" onclick="showToast('未收到 webhook，请查 Makers 控制台')">去控制台</button></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="grid g2">
+      <div class="card" style="margin:0">
+        <div class="card-t" style="font-size:13px"><span class="material-icons">webhook</span>Webhook 接入状态</div>
+        <div style="font-size:12px;display:flex;flex-direction:column;gap:var(--s3)">
+          <div style="display:flex;justify-content:space-between"><span>接收端点</span><span class="mono" style="color:var(--theme)">/api/webhook/makers</span></div>
+          <div style="display:flex;justify-content:space-between"><span>订阅事件</span><span class="mono">deployment.created / succeeded / failed</span></div>
+          <div style="display:flex;justify-content:space-between"><span>验签</span><span class="tag g">HMAC + 时间戳 ±5min</span></div>
+          <div style="display:flex;justify-content:space-between"><span>幂等去重</span><span class="tag g">event_id 唯一表</span></div>
+          <div style="display:flex;justify-content:space-between"><span>最近一次投递</span><span>2 分钟前 · 200 OK</span></div>
+        </div>
+        <div class="tip" style="margin-top:var(--s3);font-size:11px">终态不可回退：已 succeeded 的记录不会被后到的 created 覆盖（8.3）。</div>
+      </div>
+      <div class="card" style="margin:0">
+        <div class="card-t" style="font-size:13px"><span class="material-icons">storage</span>投影同步（Makers PG）</div>
+        <div style="font-size:12px;display:flex;flex-direction:column;gap:var(--s3)">
+          <div style="display:flex;justify-content:space-between"><span>同步游标</span><span class="mono">8f3a2c1</span></div>
+          <div style="display:flex;justify-content:space-between"><span>滞后</span><span class="tag g">0 秒</span></div>
+          <div style="display:flex;justify-content:space-between"><span>本次请求数</span><span>46 次 Data API<div class="sub">预算 ≤60（契约测试）</div></span></div>
+          <div style="display:flex;justify-content:space-between"><span>pg ↔ git 差异</span><span class="tag g">无漂移</span></div>
+          <div style="display:flex;justify-content:space-between"><span>DB 可用性</span><span class="tag g">正常（G7 兜底待命）</span></div>
+        </div>
+        <div class="tip" style="margin-top:var(--s3);font-size:11px">PG 挂掉时列表自动回落读仓库，提交推送不受影响。</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== P8 系统设置 ========== -->
+  <div class="psec" id="sec-settings"><span class="num">08</span><div><b>系统设置</b><i>views/settings · T-01~T-05 / DRR-12 / G9</i></div><a class="top" href="#top">↑ 回到顶部</a></div>
+  <section class="page" id="p-settings">
+    <div class="ph"><div><h1>系统设置</h1><p>本页所有配置存 PostgreSQL（加密），<b>永不写入 Git 仓库</b>；与「站点配置」严格分区。</p><div class="spec">T-01~T-05 / DRR-12 / G9</div></div>
+      <button class="btn pri" onclick="showToast('设置已保存，敏感字段仅更新密文')"><span class="material-icons">save</span>保存设置</button>
+    </div>
+    <div class="alert o"><span class="material-icons">layers</span><div><b>两类配置分区（T-04）</b>上方蓝色左边框＝写进 GitHub 仓库、会触发前台构建；下方紫色左边框＝只存数据库、不进仓库。本页不出现任何会写进 Git 的字段。</div></div>
+
+    <div class="sect b-db">
+      <h4><span class="material-icons">cloud</span>对象存储（腾讯云 COS）</h4>
+      <div class="cap">图片存放位置。公有读私有写；自定义域名为必填，否则图片无法在浏览器显示。</div>
+      <div class="grid g2">
+        <div class="fld"><label>SecretId</label><input class="inp full mono" value="AKID************tmpkey"></div>
+        <div class="fld"><label>SecretKey <span class="req">*</span></label><input class="inp full" type="password" value="12345678" disabled><div class="tip">已加密存储（AES-256-GCM），不回显；如需更换请重新填入。</div></div>
+        <div class="fld"><label>Bucket <span class="req">*</span></label><input class="inp full mono" value="my-blog-1250000000"></div>
+        <div class="fld"><label>Region <span class="req">*</span></label><input class="inp full mono" value="ap-guangzhou"></div>
+        <div class="fld"><label>自定义访问域名 <span class="req">*</span></label><input class="inp full mono" value="img.example.com"><div class="tip err">必填。2024-01-01 后创建的桶不支持默认域名浏览器预览（DRR-15）。</div></div>
+        <div class="fld"><label>路径前缀</label><input class="inp full mono" value="blog/"><div class="tip">STS 的 resource 将限定到此目录。</div></div>
+        <div class="fld"><label>读写权限</label><select class="inp sel full"><option>公有读 · 私有写（推荐）</option><option>私有读写</option></select></div>
+        <div class="fld"><label>单文件大小上限 / 允许类型</label><div style="display:flex;gap:var(--s3)"><input class="inp" value="10" style="width:80px"><input class="inp full" value="png, jpg, jpeg, webp, gif" disabled style="background:#fafbfc"></div></div>
+      </div>
+      <div style="display:flex;gap:var(--s3);align-items:center">
+        <button class="btn gho sm" onclick="showToast('测试进行中：1/3 HeadBucket ✓ → 2/3 试传探针…')"><span class="material-icons" style="font-size:15px">network_check</span>测试连接（三步）</button>
+        <span class="tag g"><span class="material-icons" style="font-size:13px">check</span>HeadBucket 通过</span>
+        <span class="tag g"><span class="material-icons" style="font-size:13px">check</span>探针上传通过（服务端定 Key）</span>
+        <span class="tag g"><span class="material-icons" style="font-size:13px">check</span>自定义域名回读通过</span>
+      </div>
+    </div>
+
+    <div class="sect b-db">
+      <h4><span class="material-icons">person</span>管理员信息</h4>
+      <div class="cap">后台唯一登录账号（Q：个人自用，单用户）。</div>
+      <div class="grid g3">
+        <div class="fld"><label>登录名</label><input class="inp full" value="owner"></div>
+        <div class="fld"><label>原密码</label><input class="inp full" type="password" placeholder="修改密码时必填"></div>
+        <div class="fld"><label>新密码</label><input class="inp full" type="password" placeholder="≥12 位，含大小写与数字"><div class="tip">scrypt 哈希存储；保存后旧登录态全部失效（T-01）。</div></div>
+      </div>
+      <div class="tip" style="font-size:11px">登录限频与失败退避已启用；建议另在平台侧配置 IP 白名单。</div>
+    </div>
+
+    <div class="sect b-db">
+      <h4><span class="material-icons">palette</span>后台站点信息</h4>
+      <div class="cap">只影响后台界面本身，与博客站点无关。</div>
+      <div class="grid g4">
+        <div class="fld"><label>后台名称</label><input class="inp full" value="博客内容管理后台"></div>
+        <div class="fld"><label>主题色</label><div style="display:flex;gap:6px;align-items:center"><input type="color" value="#415fff" style="width:32px;height:32px;border:1px solid var(--border);border-radius:6px;cursor:pointer"><input class="inp mono" value="#415fff" style="width:100px"></div></div>
+        <div class="fld"><label>布局</label><select class="inp sel full"><option>classic 经典侧边</option><option>top 顶部导航</option><option>mixed 混合</option></select></div>
+        <div class="fld"><label>Logo / Favicon</label><button class="btn sm gho" style="width:100%;justify-content:center" onclick="showToast('已选择后台图标')"><span class="material-icons" style="font-size:15px">image</span>选择图片</button></div>
+      </div>
+    </div>
+
+    <div class="sect b-github">
+      <h4><span class="material-icons">hub</span>仓库绑定（写入 Git）</h4>
+      <div class="cap">这里定义后台读写哪个仓库；更换仓库会要求重建投影并二次确认（T-03）。</div>
+      <div class="grid g3">
+        <div class="fld"><label>Git 平台</label><select class="inp sel full"><option>GitHub（已支持）</option><option>Gitee（未实现）</option><option>Gitea（未实现）</option></select></div>
+        <div class="fld"><label>仓库地址 <span class="req">*</span></label><input class="inp full mono" value="github.com/yourname/my-blog"></div>
+        <div class="fld"><label>目标分支 <span class="req">*</span></label><input class="inp full mono" value="main"><div class="tip err">必须主分支，否则不会自动触发部署（11.1）。</div></div>
+        <div class="fld"><label>框架类型</label><select class="inp sel full"><option>Valaxy（Tier 2 · 配置源码编辑）</option><option>Hexo（Tier 1）</option><option>自定义（Tier 3）</option></select></div>
+        <div class="fld"><label>GitHub Token</label><input class="inp full" type="password" value="github_pat_****" disabled><div class="tip">细粒度、单仓库、仅内容读写、90 天过期；不回显（G9）。</div></div>
+        <div class="fld"><label>部署钩子 URL（可选）</label><input class="inp full" type="password" value="https://***" disabled><div class="tip err">该 URL 无需额外认证即等同凭据，泄露须立即删除重建（10.4）。</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== P9 初始化向导 ========== -->
+  <div class="psec" id="sec-onboard"><span class="num">09</span><div><b>初始化向导</b><i>views/onboarding · O-01~O-06</i></div><a class="top" href="#top">↑ 回到顶部</a></div>
+  <section class="page" id="p-onboard">
+    <div class="ph"><div><h1>初始化向导</h1><p>首次使用或更换仓库时进入；进度可回退、持久化，探测结果必须用户确认。</p><div class="spec">O-01~O-06 / 框架探测不得静默猜</div></div></div>
+    <div class="card">
+      <div class="steps">
+        <div class="stp done"><div class="stp-line"></div><div class="dot"><span class="material-icons" style="font-size:16px">check</span></div><div class="lb">选择 Git 平台</div><div class="ds">GitHub</div></div>
+        <div class="stp done"><div class="stp-line"></div><div class="dot"><span class="material-icons" style="font-size:16px">check</span></div><div class="lb">填写仓库</div><div class="ds">已验证可写</div></div>
+        <div class="stp act"><div class="stp-line"></div><div class="dot">3</div><div class="lb">确定框架类型</div><div class="ds">需你确认</div></div>
+        <div class="stp"><div class="stp-line"></div><div class="dot">4</div><div class="lb">系统配置</div><div class="ds">COS / Webhook</div></div>
+      </div>
+
+      <div class="alert b"><span class="material-icons">auto_awesome</span><div><b>探测到 Valaxy，置信度 高（87%）</b>依据：<span class="mono">valaxy.config.ts</span> · <span class="mono">site.config.ts</span> · <span class="mono">pages/posts/</span> · <span class="mono">package.json 含 "valaxy"</span>。请确认，探测错误会导致后台往错误路径写文件。</div></div>
+
+      <div class="grid g3" style="margin-bottom:var(--s4)">
+        <div class="sect" style="border:1px solid var(--theme);background:var(--theme-light);margin:0;cursor:pointer">
+          <h4 style="color:var(--theme)"><span class="material-icons" style="color:var(--theme)">radio_button_checked</span>Valaxy（已选）</h4>
+          <div class="cap">Tier 2 · 配置为 TS，走源码编辑；文章 frontmatter 仍表单化。</div>
+          <div class="mono" style="font-size:11px;color:var(--text2)">valaxy.config.ts<br>site.config.ts<br>pages/posts/*.md</div>
+        </div>
+        <div class="sect" style="margin:0;cursor:pointer" onclick="showToast('已切换为 Hexo（Tier 1，配置可表单化）')">
+          <h4><span class="material-icons">radio_button_unchecked</span>Hexo</h4>
+          <div class="cap">Tier 1 · <span class="mono">_config.yml</span> 可完整表单化。</div>
+          <div class="mono" style="font-size:11px;color:var(--text3)">_config.yml<br>source/_posts/*.md</div>
+        </div>
+        <div class="sect" style="margin:0;cursor:pointer" onclick="showToast('该框架为 Tier 2，配置以源码编辑为主')">
+          <h4><span class="material-icons">radio_button_unchecked</span>Astro</h4>
+          <div class="cap">Tier 2 · <span class="mono">astro.config.mjs</span>。</div>
+          <div class="mono" style="font-size:11px;color:var(--text3)">src/content/*.md<br>src/content.config.ts</div>
+        </div>
+      </div>
+
+      <div class="card-t" style="font-size:13px"><span class="material-icons">folder_open</span>路径映射（可增删，Tier 3 兜底）</div>
+      <table>
+        <thead><tr><th style="width:120px">用途</th><th>路径 / 文件</th><th style="width:100px">格式</th><th style="width:110px">编辑方式</th><th style="width:90px">开关</th></tr></thead>
+        <tbody>
+          <tr><td>文章</td><td class="mono">pages/posts/</td><td>MD + YAML</td><td><span class="tag g">表单 + Monaco</span></td><td><input type="checkbox" checked></td></tr>
+          <tr><td>独立页面</td><td class="mono">pages/</td><td>MD + YAML</td><td><span class="tag g">表单 + Monaco</span></td><td><input type="checkbox" checked></td></tr>
+          <tr><td>站点配置</td><td class="mono">site.config.ts</td><td>TypeScript</td><td><span class="tag p">源码编辑</span></td><td><input type="checkbox" checked></td></tr>
+          <tr><td>框架配置</td><td class="mono">valaxy.config.ts</td><td>TypeScript</td><td><span class="tag p">源码编辑</span></td><td><input type="checkbox" checked></td></tr>
+          <tr><td>字段契约</td><td class="mono">schema/frontmatter.yaml</td><td>YAML</td><td><span class="tag g">表单</span></td><td><input type="checkbox" checked></td></tr>
+        </tbody>
+      </table>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:var(--s6)">
+        <button class="btn gho"><span class="material-icons">arrow_back</span>上一步</button>
+        <div style="display:flex;gap:var(--s3)">
+          <button class="btn gho" onclick="showToast('已建立索引：312 篇 / 41 张图片，耗时 26s')"><span class="material-icons">playlist_add_check</span>建立首次索引</button>
+          <button class="btn pri" onclick="showToast('进入第 4 步：系统配置')">下一步<span class="material-icons">arrow_forward</span></button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
+  <div class="psec" id="sec-taxonomy"><span class="num">10</span><div><b>分类与标签治理</b><i>views/taxonomy · T-01~T-03 / 受控词表</i></div><a class="top" href="#top">↑ 回到顶部</a></div>
+  <section class="page" id="p-taxonomy">
+    <div class="ph"><div><h1>分类与标签</h1><p>词表是唯一真相，文章引用必须命中；重命名先出影响预览，确认后一次原子改写全部引用文件。</p><div class="spec">G3 零手工编辑 · fn_rename_taxonomy 单语句事务</div></div>
+      <div style="display:flex;gap:var(--s3)"><button class="btn gho" onclick="showToast('已列出 4 个零使用标签，可批量清理')"><span class="material-icons">cleaning_services</span>清理零使用</button>
+      <button class="btn pri" onclick="showToast('新标签需先加入词表，才能被文章引用')"><span class="material-icons">add</span>新增标签</button></div>
+    </div>
+    <div class="alert o"><span class="material-icons">warning</span><div><b>1 个词表外引用正在阻断提交</b><span class="mono">"Vue3"</span> 被 1 篇文章使用但不在 taxonomy.yaml 中（L-06）。补录或改写后才能提交。</div><button class="btn sm pri" style="margin-left:auto;flex-shrink:0" onclick="showToast('已补录 Vue3 到词表，阻断解除')">补录</button></div>
+    <div class="grid g2" style="grid-template-columns:1fr 360px;align-items:start">
+      <div class="card" style="margin:0">
+        <div class="card-t"><span class="material-icons">sell</span>标签词表<span class="op">按使用量排序</span></div>
+        <table>
+          <thead><tr><th>标签</th><th style="width:150px">使用量</th><th style="width:90px">状态</th><th style="width:170px">操作</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">Valaxy</td><td><div style="display:flex;align-items:center;gap:var(--s2)"><div class="bar-mini" style="flex:1"><i style="width:82%"></i></div><span>41</span></div></td><td><span class="tag g">正常</span></td><td><button class="btn xs gho" onclick="showToast('影响预览：将改写 41 篇文章')">重命名</button> <button class="btn xs gho">合并</button></td></tr>
+            <tr><td class="mono">Monaco</td><td><div style="display:flex;align-items:center;gap:var(--s2)"><div class="bar-mini" style="flex:1"><i style="width:24%"></i></div><span>12</span></div></td><td><span class="tag g">正常</span></td><td><button class="btn xs gho">重命名</button> <button class="btn xs gho">合并</button></td></tr>
+            <tr><td class="mono">部署</td><td><div style="display:flex;align-items:center;gap:var(--s2)"><div class="bar-mini" style="flex:1"><i style="width:36%"></i></div><span>18</span></div></td><td><span class="tag g">正常</span></td><td><button class="btn xs gho">重命名</button> <button class="btn xs gho">合并</button></td></tr>
+            <tr style="background:#fff8f8"><td class="mono">Vue3 <span class="tag r" style="margin-left:4px">词表外</span></td><td><div style="display:flex;align-items:center;gap:var(--s2)"><div class="bar-mini" style="flex:1"><i style="width:2%;background:var(--error)"></i></div><span>1</span></div></td><td><span class="tag r">阻断</span></td><td><button class="btn xs pri" onclick="showToast('已补录到词表')">补录</button> <button class="btn xs gho">改写引用</button></td></tr>
+            <tr><td class="mono">Vue <span class="tag n" style="margin-left:4px">疑似重复</span></td><td><div style="display:flex;align-items:center;gap:var(--s2)"><div class="bar-mini" style="flex:1"><i style="width:14%"></i></div><span>7</span></div></td><td><span class="tag o">建议合并</span></td><td><button class="btn xs gho" onclick="showToast('合并预览：Vue → Vue3，影响 7 篇')">合并到 Vue3</button></td></tr>
+            <tr><td class="mono">随笔</td><td><div style="display:flex;align-items:center;gap:var(--s2)"><div class="bar-mini" style="flex:1"><i style="width:0%"></i></div><span>0</span></div></td><td><span class="tag n">零使用</span></td><td><button class="btn xs gho" style="color:var(--error)">删除</button></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:var(--s4)">
+        <div class="card" style="margin:0">
+          <div class="card-t" style="font-size:13px"><span class="material-icons">account_tree</span>分类树</div>
+          <div style="font-size:12.5px;line-height:2.1">
+            <div><span class="material-icons" style="font-size:15px;vertical-align:-3px;color:var(--text3)">folder</span> 技术 <span class="tag n">59</span></div>
+            <div style="padding-left:20px"><span class="material-icons" style="font-size:15px;vertical-align:-3px;color:var(--text3)">folder_open</span> 前端 <span class="tag n">41</span></div>
+            <div style="padding-left:20px"><span class="material-icons" style="font-size:15px;vertical-align:-3px;color:var(--text3)">folder_open</span> 运维 <span class="tag n">18</span></div>
+            <div><span class="material-icons" style="font-size:15px;vertical-align:-3px;color:var(--text3)">folder</span> 生活 <span class="tag n">12</span></div>
+            <div><span class="material-icons" style="font-size:15px;vertical-align:-3px;color:var(--text3)">folder</span> 阅读 <span class="tag n">6</span></div>
+          </div>
+          <div class="tip" style="margin-top:var(--s3);font-size:11px">支持 A/B 层级写法；层级变更同样走原子改写。</div>
+        </div>
+        <div class="card" style="margin:0">
+          <div class="card-t" style="font-size:13px"><span class="material-icons">preview</span>重命名影响预览</div>
+          <div style="font-size:12px;color:var(--text2);margin-bottom:var(--s3)"><span class="mono">Vue</span> → <span class="mono">Vue3</span>，将改写 <b style="color:var(--theme)">7</b> 篇文章：</div>
+          <ul class="ckl" style="font-size:11.5px">
+            <li><span class="material-icons" style="color:var(--text3)">article</span><span class="mono">pages/posts/vue-reactivity.md</span></li>
+            <li><span class="material-icons" style="color:var(--text3)">article</span><span class="mono">pages/posts/pinia-tips.md</span></li>
+            <li><span class="material-icons" style="color:var(--text3)">article</span><span class="mono">pages/posts/vite-config.md</span></li>
+            <li style="color:var(--text3)">… 另有 4 篇</li>
+          </ul>
+          <div class="tip" style="margin-top:var(--s3);font-size:11px">单 commit 多文件原子提交；任一步失败可回滚（T-02）。</div>
+          <button class="btn sm pri" style="width:100%;justify-content:center;margin-top:var(--s3)" onclick="showToast('已生成 7 文件改动并加入草稿集，待确认提交')">确认并加入草稿集</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="psec" id="sec-lint"><span class="num">11</span><div><b>质检报告</b><i>views/lint · L-01~L-11 · error 阻断提交</i></div><a class="top" href="#top">↑ 回到顶部</a></div>
+  <section class="page" id="p-lint">
+    <div class="ph"><div><h1>质检报告</h1><p>提交前门禁。error 级阻断提交，warn 仅提示；可自动修复项一键处理。</p><div class="spec">扫描范围 312 篇 · 最近扫描 6 分钟前</div></div>
+      <div style="display:flex;gap:var(--s3)"><button class="btn gho" onclick="showToast('重新扫描中…')"><span class="material-icons">refresh</span>重新扫描</button>
+      <button class="btn pri" onclick="showToast('已自动修复 3 项：摘要截取 ×3')"><span class="material-icons">auto_fix_high</span>一键修复可修复项</button></div>
+    </div>
+    <div class="grid g4" style="margin-bottom:var(--s4)">
+      <div class="stat r"><div class="v">2</div><div class="l">error（阻断提交）</div></div>
+      <div class="stat w"><div class="v">7</div><div class="l">warn（提示）</div></div>
+      <div class="stat"><div class="v">3</div><div class="l">info</div></div>
+      <div class="stat g"><div class="v">303</div><div class="l">完全通过</div></div>
+    </div>
+    <div class="card">
+      <div class="card-t"><span class="material-icons">rule</span>规则命中明细<span class="op">仅看 error</span></div>
+      <table class="rule-tb">
+        <thead><tr><th style="width:74px">规则</th><th>检查项</th><th style="width:88px">级别</th><th style="width:64px">命中</th><th style="width:96px">可自动修复</th><th>示例位置</th><th style="width:110px">操作</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">L-01</td><td>站内死链与锚点失效</td><td class="lv"><span class="tag r">error</span></td><td>1</td><td><span class="tag n">否</span></td><td class="mono">hexo2valaxy.md:24</td><td><button class="btn xs gho" onclick="showToast('已定位到编辑器第 24 行')">定位</button></td></tr>
+          <tr><td class="mono">L-02</td><td>缺 description 或长度越界</td><td class="lv"><span class="tag o">warn</span></td><td>3</td><td><span class="tag g">是</span></td><td class="mono">3 篇已发布文章</td><td><button class="btn xs pri" onclick="showToast('已截取首段填充摘要')">修复</button></td></tr>
+          <tr><td class="mono">L-03</td><td>缺封面 cover</td><td class="lv"><span class="tag o">warn</span></td><td>2</td><td><span class="tag n">否</span></td><td class="mono">makers-node.md</td><td><button class="btn xs gho">定位</button></td></tr>
+          <tr><td class="mono">L-04</td><td>图片体积 &gt; 300KB</td><td class="lv"><span class="tag o">warn</span></td><td>4</td><td><span class="tag g">是</span></td><td class="mono">banner-2026-12.jpg 1.2MB</td><td><button class="btn xs gho" onclick="showToast('已提交压缩任务')">压缩</button></td></tr>
+          <tr style="background:#fff8f8"><td class="mono">L-05</td><td>重复 slug</td><td class="lv"><span class="tag r">error</span></td><td>1</td><td><span class="tag n">否</span></td><td class="mono">makers-node.md ↔ makers-node2.md</td><td><button class="btn xs gho">定位</button></td></tr>
+          <tr style="background:#fff8f8"><td class="mono">L-06</td><td>词表外 tags / categories</td><td class="lv"><span class="tag r">error</span></td><td>1</td><td><span class="tag g">是</span></td><td class="mono">cos-sts.md → "Vue3"</td><td><button class="btn xs pri" onclick="showToast('已补录词表')">补录</button></td></tr>
+          <tr><td class="mono">L-07</td><td>孤立资源（未被引用）</td><td class="lv"><span class="tag b">info</span></td><td>6</td><td><span class="tag n">清单</span></td><td class="mono">图片库 6 个对象</td><td><button class="btn xs gho">查看</button></td></tr>
+          <tr><td class="mono">L-08</td><td>投影漂移 &gt; 15min</td><td class="lv"><span class="tag o">warn</span></td><td>0</td><td><span class="tag g">是</span></td><td class="mono">当前无漂移</td><td><button class="btn xs gho" disabled>重建</button></td></tr>
+          <tr><td class="mono">L-09</td><td>图片 URL 可达性（HEAD）</td><td class="lv"><span class="tag o">warn</span></td><td>1</td><td><span class="tag n">否</span></td><td class="mono">old-screenshot.png 域名失效</td><td><button class="btn xs gho">定位</button></td></tr>
+          <tr><td class="mono">L-10</td><td>引用了已删除的 COS 对象</td><td class="lv"><span class="tag r">error</span></td><td>0</td><td><span class="tag n">否</span></td><td class="mono">—</td><td><button class="btn xs gho" disabled>—</button></td></tr>
+          <tr style="background:#fff8f8"><td class="mono">L-11</td><td>.ts 配置语法/类型诊断未通过</td><td class="lv"><span class="tag r">error</span></td><td>1</td><td><span class="tag g">建议</span></td><td class="mono">valaxy.config.ts:13 searchProvder</td><td><button class="btn xs pri" onclick="showToast('已应用建议：searchProvder → searchProvider')">应用建议</button></td></tr>
+        </tbody>
+      </table>
+      <div class="tip" style="margin-top:var(--s4);font-size:11.5px;color:var(--text3)">当前存在 error，<b style="color:var(--error)">草稿集提交按钮为禁用态</b>。这与「编辑器无报错 ≠ 构建成功」是两道独立防线：前者本地拦截，后者由 webhook 回传。</div>
+    </div>
+  </section>
+
+  <div class="psec" id="sec-schema"><span class="num">12</span><div><b>字段契约</b><i>schema/frontmatter.yaml · 单一真相 → 校验 / 表单 / DDL</i></div><a class="top" href="#top">↑ 回到顶部</a></div>
+  <section class="page" id="p-schema">
+    <div class="ph"><div><h1>字段契约</h1><p>契约文件放在内容仓库，后台引用它。一份定义同时驱动校验、表单与投影表结构，禁止三处各写一份。</p><div class="spec">DRR-01 / Q-D · 前后两仓共同引用 + 契约测试</div></div>
+      <button class="btn pri" onclick="showToast('契约改动已加入草稿集；将同步重生成表单与 DDL')"><span class="material-icons">save</span>保存到草稿集</button>
+    </div>
+    <div class="alert b"><span class="material-icons">hub</span><div><b>契约归属：内容仓库</b>谁拥有内容谁拥有契约。后台读取 <span class="mono">schema/frontmatter.yaml</span> 生成表单；前台 Valaxy 读取同一份做构建校验。改这里会同时影响两侧。</div></div>
+    <div class="grid g2" style="grid-template-columns:1fr 320px;align-items:start">
+      <div class="card" style="margin:0">
+        <div class="card-t"><span class="material-icons">schema</span>字段定义<span class="op">新增字段</span></div>
+        <table>
+          <thead><tr><th style="width:130px">字段</th><th style="width:110px">类型</th><th style="width:60px">必填</th><th>校验规则</th><th style="width:80px">来源</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">title</td><td>string</td><td><span class="tag r">是</span></td><td>1–120 字符</td><td><span class="tag n">内置</span></td></tr>
+            <tr><td class="mono">slug</td><td>string</td><td><span class="tag n">否</span></td><td class="mono">^[a-z0-9]+(?:-[a-z0-9]+)*$</td><td><span class="tag n">内置</span></td></tr>
+            <tr><td class="mono">date</td><td>datetime</td><td><span class="tag r">是</span></td><td>ISO8601 合法日期</td><td><span class="tag n">内置</span></td></tr>
+            <tr><td class="mono">status</td><td>enum</td><td><span class="tag n">否</span></td><td class="mono">draft|pending|published|archived</td><td><span class="tag n">内置</span></td></tr>
+            <tr><td class="mono">tags</td><td>string[]</td><td><span class="tag n">否</span></td><td>每项须命中受控词表</td><td><span class="tag n">内置</span></td></tr>
+            <tr><td class="mono">description</td><td>string</td><td><span class="tag o">条件</span></td><td>70–160 字符（质检区间）</td><td><span class="tag n">内置</span></td></tr>
+            <tr><td class="mono">cover</td><td>object</td><td><span class="tag n">否</span></td><td class="mono">{src,width,height,alt}</td><td><span class="tag n">内置</span></td></tr>
+            <tr style="background:var(--theme-light)"><td class="mono">starter</td><td>boolean</td><td><span class="tag n">否</span></td><td>Valaxy 主题专有字段<div class="sub">后台不解释语义，原样保留</div></td><td><span class="tag p">仓库发现</span></td></tr>
+            <tr><td class="mono">lang</td><td>string</td><td><span class="tag n">否</span></td><td>BCP47（多语言本期不做，字段预留）</td><td><span class="tag n">预留</span></td></tr>
+          </tbody>
+        </table>
+        <div class="tip" style="margin-top:var(--s4);font-size:11.5px"><b>strict 模式</b>：未声明字段一律报错。但仓库中已存在的未知字段（如 <span class="mono">starter</span>）会被识别并保留，绝不静默删除（A-07）。</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:var(--s4)">
+        <div class="card" style="margin:0">
+          <div class="card-t" style="font-size:13px"><span class="material-icons">alt_route</span>一份定义 → 三处产物</div>
+          <div style="font-size:12px;display:flex;flex-direction:column;gap:var(--s3)">
+            <div style="display:flex;gap:var(--s2);align-items:center"><span class="material-icons" style="font-size:16px;color:var(--success)">check_circle</span><div>后台表单与校验<div class="spec">Zod schema</div></div></div>
+            <div style="display:flex;gap:var(--s2);align-items:center"><span class="material-icons" style="font-size:16px;color:var(--success)">check_circle</span><div>前台构建校验<div class="spec">JSON Schema 导出</div></div></div>
+            <div style="display:flex;gap:var(--s2);align-items:center"><span class="material-icons" style="font-size:16px;color:var(--success)">check_circle</span><div>投影表结构<div class="spec">db/migrations/*.sql</div></div></div>
+          </div>
+          <div class="tip" style="margin-top:var(--s3);font-size:11px">生成物提交进仓库走 code review，不在 SQL 编辑器里手改。</div>
+        </div>
+        <div class="card" style="margin:0">
+          <div class="card-t" style="font-size:13px"><span class="material-icons">shield</span>禁入仓库的字段</div>
+          <div style="font-size:12px;color:var(--text2)">Schema 层禁止以下模式出现在仓库配置中，CI 静态检查：</div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:var(--s3)">
+            <span class="tag r mono">*secret*</span><span class="tag r mono">*token*</span><span class="tag r mono">*key*</span><span class="tag r mono">*password*</span>
+          </div>
+          <div class="tip" style="margin-top:var(--s3);font-size:11px">防止 COS SecretKey / GitHub Token 被写进公开仓库（DRR-12 / G9）。</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="psec" id="sec-login"><span class="num">13</span><div><b>登录与认证态</b><i>views/login · 10.1 上线红线 · 真实认证替代 mock</i></div><a class="top" href="#top">↑ 回到顶部</a></div>
+  <section class="page" id="p-login">
+    <div class="ph"><div><h1>登录与认证态</h1><p>后台挂公网且持有 GitHub 与 COS 写权限，认证是发布阻断项，不是可选项。</p><div class="spec">10.1 / G9 · vue-pure-admin 自带 admin/admin123 为 mock 假数据</div></div></div>
+    <div class="alert r"><span class="material-icons">gpp_bad</span><div><b>上线红线（CI grep 断言，不靠人工记忆）</b>① <span class="mono">mock/</span> 目录必须清空 ② 默认账号 <span class="mono">admin</span> 与默认口令必须删除 ③ 构建产物中不得出现二者。否则等于「看着有认证，其实没有」。</div></div>
+    <div class="login-wrap">
+      <div class="login-art">
+        <span class="material-icons">edit_note</span>
+        <div style="font-size:17px;font-weight:600">博客内容管理后台</div>
+        <div style="font-size:12px;opacity:.85">写文章 · 改配置 · 管图片 · 一键发布</div>
+        <div style="font-size:11px;opacity:.7;margin-top:var(--s4)">Valaxy · GitHub · EdgeOne Makers</div>
+      </div>
+      <div class="login-box">
+        <h2>登录</h2>
+        <div class="sub">单用户后台 · 建议使用强口令并开启平台侧 IP 白名单</div>
+        <div class="fld"><label>登录名</label><input class="inp full" value="owner"></div>
+        <div class="fld"><label>密码</label><input class="inp full" type="password" value="wrongpass"><div class="tip err">密码错误。连续失败 3 次，还剩 2 次尝试机会。</div></div>
+        <label style="display:flex;gap:6px;align-items:center;font-size:12px;color:var(--text2);margin-bottom:var(--s4);cursor:pointer"><input type="checkbox">记住登录状态（HttpOnly Cookie，短过期）</label>
+        <button class="btn pri" style="width:100%;justify-content:center;padding:11px 0" onclick="showToast('登录失败次数过多，已触发退避：请 60 秒后重试')">登录</button>
+        <div class="tip" style="margin-top:var(--s4);font-size:11px;color:var(--text3)">口令 scrypt 哈希存储；JWT 存 HttpOnly + Secure + SameSite Cookie，配 CSRF 防护；改密后旧登录态全部失效。</div>
+      </div>
+    </div>
+    <div class="grid g3" style="margin-top:var(--s4)">
+      <div class="card" style="margin:0"><div class="card-t" style="font-size:13px"><span class="material-icons">timer</span>限频退避态</div>
+        <div class="alert o" style="margin:0"><span class="material-icons">hourglass_top</span><div>尝试过于频繁<div class="spec">剩余冷却 58 秒 · 第 4 次失败</div></div></div>
+        <div class="tip" style="margin-top:var(--s3);font-size:11px">登录接口限频 + 失败退避；<span class="mono">/api/login</span> 与 <span class="mono">/api/refresh</span> 不进鉴权中间件匹配路径。</div></div>
+      <div class="card" style="margin:0"><div class="card-t" style="font-size:13px"><span class="material-icons">no_accounts</span>未认证访问态</div>
+        <div class="alert r" style="margin:0"><span class="material-icons">block</span><div>401 UNAUTHORIZED<div class="spec">访问 /api/posts 被中间件直接拒绝</div></div></div>
+        <div class="tip" style="margin-top:var(--s3);font-size:11px">路由守卫不放行任何未认证访问；这是上线三项必验之一。</div></div>
+      <div class="card" style="margin:0"><div class="card-t" style="font-size:13px"><span class="material-icons">key_off</span>凭据失效态</div>
+        <div class="alert o" style="margin:0"><span class="material-icons">vpn_key_off</span><div>GitHub Token 已过期<div class="spec">90 天有效期到期，需重新配置</div></div></div>
+        <div class="tip" style="margin-top:var(--s3);font-size:11px">读仓库仍可用（投影），但提交推送被禁用并引导去系统设置更新。</div></div>
+    </div>
+  </section>
+
+  </div><!-- /content -->
+</div><!-- /main -->
+</div><!-- /app -->
+
+<!-- 冲突解决弹窗 -->
+<div class="mask" id="cf">
+  <div class="mdl">
+    <div class="mdl-h"><span class="material-icons">merge_type</span>解决冲突 · valaxy.config.ts</div>
+    <div class="mdl-b">
+      <div class="alert r" style="margin-bottom:var(--s4)"><span class="material-icons">error</span><div>你读取时的 SHA 为 <span class="mono">a7f1c3</span>，仓库当前为 <span class="mono">e92b40</span>。系统不会覆盖仓库内容。</div></div>
+      <div class="diff">
+        <div class="col"><div class="h">仓库版本（别人/本地改的）</div>
+          <div class="l"><span class="n">12</span>      <span class="v">featuredPostCount</span>: <span class="s">8</span>,</div>
+          <div class="l add"><span class="n">13</span>      <span class="v">searchProvider</span>: <span class="s">'minisearch'</span></div>
+          <div class="l"><span class="n">14</span>    }</div></div>
+        <div class="col"><div class="h">我的草稿版本</div>
+          <div class="l"><span class="n">12</span>      <span class="v">featuredPostCount</span>: <span class="s">6</span>,</div>
+          <div class="l del"><span class="n">13</span>      <span class="v">searchProvder</span>: <span class="s">'pagefind'</span></div>
+          <div class="l"><span class="n">14</span>    }</div></div>
+      </div>
+      <div style="display:flex;gap:var(--s3);margin-top:var(--s4);flex-wrap:wrap">
+        <button class="btn sm gho" onclick="showToast('已采用仓库版本，我的改动被丢弃')">用仓库版本</button>
+        <button class="btn sm gho" onclick="showToast('将以我的版本覆盖（记录审计日志）')">用我的版本</button>
+        <button class="btn sm pri" onclick="showToast('已逐字段合并：取 searchProvider 键名 + minisearch 取值')"><span class="material-icons" style="font-size:15px">auto_merge</span>逐字段合并（推荐）</button>
+      </div>
+    </div>
+    <div class="mdl-f"><button class="btn gho" onclick="document.getElementById('cf').classList.remove('on')">取消</button><button class="btn pri" onclick="document.getElementById('cf').classList.remove('on');showToast('冲突已解决，可重新提交')">确认解决</button></div>
+  </div>
+</div>
+
+<!-- 删除引用保护弹窗 -->
+<div class="mask" id="dm">
+  <div class="mdl" style="width:540px">
+    <div class="mdl-h"><span class="material-icons">delete_forever</span>该图片正被文章引用</div>
+    <div class="mdl-b">
+      <div class="alert o"><span class="material-icons">warning</span><div><b>删除会产生 2 处死链</b>引用检查（M-04 / G10）在正文与封面中发现该 URL，默认拒绝删除。</div></div>
+      <div class="card-t" style="font-size:13px">引用位置</div>
+      <ul class="ckl">
+        <li><span class="material-icons">article</span><div><span class="mono">pages/posts/framework-compare.md</span><div class="spec">第 24 行 正文内嵌 ![](img)</div></div><button class="btn xs gho" style="margin-left:auto" onclick="showToast('打开该文章')">去编辑</button></li>
+        <li><span class="material-icons">image</span><div><span class="mono">pages/posts/monaco-vue3.md</span><div class="spec">frontmatter.cover 字段</div></div><button class="btn xs gho" style="margin-left:auto" onclick="showToast('打开该文章')">去编辑</button></li>
+      </ul>
+      <label style="display:flex;gap:var(--s2);align-items:center;font-size:12px;color:var(--error);margin-top:var(--s4);cursor:pointer">
+        <input type="checkbox" id="frc"> 我已知悉将产生死链，仍要强制删除（写入审计日志）
+      </label>
+    </div>
+    <div class="mdl-f"><button class="btn gho" onclick="document.getElementById('dm').classList.remove('on')">取消</button>
+    <button class="btn dan" onclick="if(!document.getElementById('frc').checked){showToast('请先勾选确认项');return}document.getElementById('dm').classList.remove('on');showToast('已从 COS 删除并标记台账 deleted')"><span class="material-icons">delete</span>强制删除</button></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script>
+function setMode(one){
+  document.body.classList.toggle('single',!!one);
+  document.getElementById('m-all').classList.toggle('on',!one);
+  document.getElementById('m-one').classList.toggle('on',!!one);
+  if(one){
+    var cur=document.querySelector('.mi.on');
+    var p=cur?cur.dataset.p:'posts';
+    document.querySelectorAll('.page').forEach(function(s){s.classList.remove('on')});
+    var t=document.getElementById('p-'+p); if(t) t.classList.add('on');
+  }
+}
+function jump(e,el){
+  document.querySelectorAll('.mi').forEach(function(m){m.classList.remove('on')});
+  el.classList.add('on');
+  var p=el.dataset.p;
+  if(document.body.classList.contains('single')){
+    if(e) e.preventDefault();
+    document.querySelectorAll('.page').forEach(function(s){s.classList.remove('on')});
+    var t=document.getElementById('p-'+p); if(t) t.classList.add('on');
+    window.scrollTo({top:0,behavior:'smooth'});
+    return false;
+  }
+  return true; /* 全部模块模式：走原生锚点跳转，无需 JS 也能用 */
+}
+function openEditor(){
+  var sec=document.getElementById('sec-editor');
+  if(document.body.classList.contains('single')){
+    document.querySelectorAll('.page').forEach(function(s){s.classList.remove('on')});
+    document.getElementById('p-editor').classList.add('on');
+    window.scrollTo({top:0,behavior:'smooth'});
+  }else if(sec){ sec.scrollIntoView({behavior:'smooth'}); }
+}
+function showToast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.classList.add('show');
+  clearTimeout(window._tt);
+  window._tt=setTimeout(()=>t.classList.remove('show'),2600);
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.mask').forEach(m=>m.classList.remove('on'))});
+document.querySelectorAll('.mask').forEach(m=>m.addEventListener('click',function(e){if(e.target===this)this.classList.remove('on')}));
+</script>
+</body>
+</html>

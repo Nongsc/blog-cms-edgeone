@@ -1,0 +1,28 @@
+# Dependencies and build outputs
+node_modules/
+dist/
+cloud-functions/api/
+coverage/
+*.tsbuildinfo
+
+# Local environment and secrets
+.env
+.env.local
+.env.*.local
+.env.*.local.*
+
+# Local runtime / debug / temporary files
+.tmp/
+*.log
+.local-api-errors.log
+
+# Test and tooling output
+playwright-report/
+test-results/
+.vite/
+.cache/
+
+# Editors and OS files
+.vscode/
+.idea/
+.DS_Store
