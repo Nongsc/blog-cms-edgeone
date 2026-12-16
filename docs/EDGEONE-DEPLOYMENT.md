@@ -23,7 +23,9 @@ EdgeOne Makers Pages 项目
 
 - `edgeone.json` 使用 `nodeVersion: 22.11.0`、`installCommand: pnpm install --frozen-lockfile`、`buildCommand: pnpm build`、`outputDirectory: dist`、`cloudFunctions.maxDuration: 60`。
 - `integrations.postgres.migrations` 指向 `db/migrations`。绑定 PG 后由 CI 在部署时按文件名顺序执行 SQL。
-- 函数构建源码在 `server/`，单入口 `scripts/build-api.mjs` 打包成 **`cloud-functions/api/[[default]].js`**。EdgeOne Makers 从根目录的 `cloud-functions/` 收集 Node.js 函数；国际站通用 Pages 文档的 `/functions`、`/node-functions` 不适用于本项目。生成的入口和说明文件**必须提交到 Git**（不要加入 `.gitignore`，也不要只依赖构建时临时生成），否则平台只部署静态站，`/api/*` 会落入 SPA 回退。Express 应用同时兼容平台剥离 `/api` 前缀与保留前缀两种情况。
+- 服务端源码在 `server/`。入口 **`cloud-functions/api/[[default]].js`** 是手写 wrapper，导入默认的 Express 应用并同时 `export { app }` / `export default app`；它**必须提交到 Git**（不要加入 `.gitignore`），由 EdgeOne Makers 在部署时识别并打包。国际站通用 Pages 文档的 `/functions`、`/node-functions` 不适用于本项目的 Makers `cloud-functions/` 目录。
+  - 不要把入口换成 `pnpm build` 产出的预打包文件：esbuild 会把 `export default app` 变成 `export { 压缩名 as default }`，Makers 的静态导出分析找不到 named `app` 或 Express 框架，日志会出现 `No node functions found`，随后 `/api/*` 落入静态 SPA 回退。`pnpm build` 只构建前端 `dist/`，Node Function 由平台打包。
+  - Express 应用同时兼容平台剥离 `/api` 前缀与保留前缀两种情况。
 - 前端使用 hash 路由，无需配置 SPA rewrite。
 - 生产环境必须绑定自定义域名；预览域名有访问时效限制。
 
@@ -249,7 +251,7 @@ Content-Type: application/json
 | 现象 | 检查 |
 |---|---|
 | 首次打开提示数据库不可用 | PG 是否绑定、迁移是否执行、`MY_PG_*` 是否注入、部署是否重新发布 |
-| 提示“数据库尚未准备就绪”，但 `MY_PG_URL` / `MY_PG_SECRET_KEY` 已配置 | 先看 `GET <域名>/api/setup/status` 是否返回 JSON。若返回 `index.html` 或 200 HTML，说明 `/api` 没匹配到 Node.js Functions；确认入口位于 `cloud-functions/api/[[default]].js` 且已提交并部署。若返回 JSON 的 `dbReady:false`，再看其 `error` 与 PG 绑定/迁移 |
+| 提示“数据库尚未准备就绪”，但 `MY_PG_URL` / `MY_PG_SECRET_KEY` 已配置 | 先看 `GET <域名>/api/setup/status` 是否返回 JSON。若返回 `index.html` 或 200 HTML，说明 `/api` 没匹配到 Node.js Functions；确认 `cloud-functions/api/[[default]].js` 是导出 named `app` / default 的源码 wrapper（不是预打包的 `export { ... as default }`）且已提交并部署。若返回 JSON 的 `dbReady:false`，再看其 `error` 与 PG 绑定/迁移 |
 | 提交 GitHub 返回 403/404 | PAT 是否含目标仓库 Contents 读写、分支是否存在、是否被保护规则拦截 |
 | 提交成功但部署状态一直 queued | 是否配置了 `MAKERS_API_TOKEN`；Webhook 是否订阅；控制台密钥令牌是否等于 `WEBHOOK_SECRET`；项目/分支是否正确 |
 | Webhook 401 | Makers 发送 Bearer Token 吗；Token 是否与 `WEBHOOK_SECRET` 一致；HMAC/URL token 是否误用 |

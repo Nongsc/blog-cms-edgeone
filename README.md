@@ -1,6 +1,6 @@
 # Valaxy 博客内容管理后台
 
-基于 [需求文档](博客内容管理后台-设计文档-v2.2-Final.md) 与 [HTML 原型](prototype-blog-admin-v2.html) 实现的博客内容管理系统。前端是 Vue 3 + Pinia + Vue Router（hash 路由），后端是一个由 esbuild 打包的 Express Cloud Function，可部署到 EdgeOne Makers；数据层使用 Makers PostgreSQL，图片走腾讯云 COS，内容通过 GitHub Git Data API 提交。
+基于 [需求文档](博客内容管理后台-设计文档-v2.2-Final.md) 与 [HTML 原型](prototype-blog-admin-v2.html) 实现的博客内容管理系统。前端是 Vue 3 + Pinia + Vue Router（hash 路由），后端是一个可由 EdgeOne Makers 打包的 Express Node.js Function；数据层使用 Makers PostgreSQL，图片走腾讯云 COS，内容通过 GitHub Git Data API 提交。
 
 > 本仓库包含完整源码、SQL 迁移、单元/引擎测试、EdgeOne 构建配置和 `cloud-functions/api/[[default]].js` 入口。`dist/` 由 `pnpm build` 生成、不入 Git；Makers Node.js Functions 入口必须提交，平台从仓库的 `cloud-functions/` 收集函数。`pnpm dev` 默认用普通 Node 启动本地 API，需要热重载时使用 `pnpm dev:watch`。**本地已完成真实 Makers PostgreSQL、GitHub 与 EdgeOne 部署联调；COS 与真实 Makers Webhook 回调尚待配置。** 部署步骤见 [部署与运维](docs/EDGEONE-DEPLOYMENT.md)。
 
@@ -78,7 +78,7 @@ pnpm check         # typecheck + test + production build
 
 最短路径：
 
-1. 将本仓库导入 EdgeOne Makers（GitHub），项目使用仓库里的 [`edgeone.json`](edgeone.json)。它会锁定 Node 22.11、打包 `dist/`、构建 `cloud-functions/api/[[default]].js`，并让 CI 自动执行 `db/migrations/*.sql`。
+1. 将本仓库导入 EdgeOne Makers（GitHub），项目使用仓库里的 [`edgeone.json`](edgeone.json)。它会锁定 Node 22.11、打包前端 `dist/`、由平台从 `cloud-functions/api/[[default]].js` 入口打包 Node.js Function，并让 CI 自动执行 `db/migrations/*.sql`。
 2. 申请并向项目绑定 Makers PostgreSQL（控制台“存储”）。绑定后平台注入 `MY_PG_URL` / `MY_PG_SECRET_KEY`；改绑定后需要重新部署。
 3. 配置环境变量（见下表）。`MAKERS_API_TOKEN` 是实际部署状态回显的关键，原因见下一节。
 4. 绑定自定义域名。EdgeOne 的预览域名有 3 小时访问限制，不适合作为长期后台入口。
@@ -130,7 +130,7 @@ node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))" #
 
 - 接口清单：[docs/API.md](docs/API.md)。
 - 数据库表、函数与 RLS：[db/migrations/0001_init.sql](db/migrations/0001_init.sql) 到 [0004_rls.sql](db/migrations/0004_rls.sql)。迁移设计为幂等；EdgeOne 每次部署都会按顺序执行。
-- 生成文件 `cloud-functions/api/[[default]].js` 由 `pnpm build:api` / `pnpm build` 产生，请勿手改。EdgeOne Makers 从仓库的 `cloud-functions/` 收集 Node.js 函数，因此该入口必须提交到 Git。
+- `cloud-functions/api/[[default]].js` 是提交到 Git 的手写入口 wrapper，导入 `server/app.js` 的 Express 应用并以 named `app` + default 导出，供 Makers 识别 Express 并在部署时打包。不要把它改成预打包/mangle 后的 `export { ... as default }`：Makers 静态分析会判定 `No node functions found`。`pnpm build` 只构建前端 `dist/`。
 - 图片在 `public/demo-media/` 中有真实示例文件，演示模式的数据也使用真实图片。
 - 前端构建产物中 Monaco 只存在于懒加载 chunk，入口 `dist/index.html` 没有 Monaco 的 `modulepreload`（G11）。
 

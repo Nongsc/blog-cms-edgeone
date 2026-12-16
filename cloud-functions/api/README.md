@@ -1,7 +1,7 @@
 # EdgeOne Makers Node.js Functions
 
-该目录由 `scripts/build-api.mjs` 生成，入口文件是 `[[default]].js`。
-请修改 `server/` 下的源码并运行 `pnpm build:api`，不要直接编辑打包产物。
+`[[default]].js` is the hand-written entry wrapper for EdgeOne Makers. It imports the Express app from `server/app.js` and exports it as both named `app` and default (`export default app`).
 
-EdgeOne Makers 从项目根目录的 `cloud-functions/` 收集 Node.js 函数。
-该目录需要提交到 Git，入口默认导出 Express 应用。
+Do not replace it with an esbuild/minified bundle. Makers statically analyzes the entry to detect Express and requires a named `app` export; a pre-bundled `export { minified as default }` is skipped with `No node functions found`.
+
+`pnpm build` only builds the frontend (`dist/`). EdgeOne Makers bundles this Node function from the source during deployment. Run `pnpm dev` or `pnpm start` to run the API locally.
