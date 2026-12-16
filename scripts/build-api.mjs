@@ -4,7 +4,9 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const outdir = path.join(root, 'cloud-functions', 'api')
+// EdgeOne Makers 只从仓库根目录的 node-functions/ 收集 Node Functions。
+// 旧目录 cloud-functions/ 不会生成 /api 路由，浏览器的 /api/* 会落到 SPA 的 index.html。
+const outdir = path.join(root, 'node-functions', 'api')
 const outfile = path.join(outdir, '[[default]].js')
 
 await mkdir(outdir, { recursive: true })
@@ -34,7 +36,7 @@ await build({
 // 简化诊断：若导出丢失，部署时会在启动阶段报错，而不是悄悄返回 404。
 await writeFile(
   path.join(outdir, 'README.md'),
-  '# EdgeOne Cloud Function\n\n该目录由 `scripts/build-api.mjs` 生成，入口文件是 `[[default]].js`。\n请修改 `server/` 下的源码并运行 `pnpm build:api`，不要直接编辑打包产物。\n\n函数导出 Express 应用（onRequest 框架模式），由平台将 `/api` 路由转发进来。\n',
+  '# EdgeOne Node Functions\n\n该目录由 `scripts/build-api.mjs` 生成，入口文件是 `[[default]].js`。\n请修改 `server/` 下的源码并运行 `pnpm build:api`，不要直接编辑打包产物。\n\nEdgeOne Makers 只从项目根目录的 `node-functions/` 收集 Node Functions；`cloud-functions/` 不会生成路由。\n该目录需要提交到 Git，入口默认导出 Express 应用。\n',
   'utf8',
 )
 

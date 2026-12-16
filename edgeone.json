@@ -4,9 +4,7 @@
   "buildCommand": "pnpm build",
   "outputDirectory": "dist",
   "cloudFunctions": {
-    "nodejs": {
-      "maxDuration": 60
-    }
+    "maxDuration": 60
   },
   "integrations": {
     "postgres": {

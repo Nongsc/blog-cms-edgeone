@@ -10,7 +10,7 @@ Browser（hash 路由）
    ▼
 EdgeOne Makers Pages 项目
    ├─ dist/                             静态后台
-   └─ /api/* → cloud-functions/api/[[default]].js
+   └─ /api/* → node-functions/api/[[default]].js
                          │
         ┌────────────────┼─────────────────────┐
         ▼                ▼                     ▼
@@ -21,9 +21,9 @@ EdgeOne Makers Pages 项目
    EdgeOne Makers
 ```
 
-- `edgeone.json` 使用 `nodeVersion: 22.11.0`、`installCommand: pnpm install --frozen-lockfile`、`buildCommand: pnpm build`、`outputDirectory: dist`、`cloudFunctions.nodejs.maxDuration: 60`。
+- `edgeone.json` 使用 `nodeVersion: 22.11.0`、`installCommand: pnpm install --frozen-lockfile`、`buildCommand: pnpm build`、`outputDirectory: dist`、`cloudFunctions.maxDuration: 60`。
 - `integrations.postgres.migrations` 指向 `db/migrations`。绑定 PG 后由 CI 在部署时按文件名顺序执行 SQL。
-- 函数构建源码在 `server/`，单入口 `scripts/build-api.mjs` 打包成 `cloud-functions/api/[[default]].js`。Express 应用同时兼容平台剥离 `/api` 前缀与保留前缀两种情况。
+- 函数构建源码在 `server/`，单入口 `scripts/build-api.mjs` 打包成 **`node-functions/api/[[default]].js`**。EdgeOne Makers 只识别根目录的 `node-functions/`（Node Functions）；`cloud-functions/` 不会被平台收集，`/api/*` 会落入静态 SPA 回退。生成的入口和说明文件必须提交到 Git，构建时会重新生成。Express 应用同时兼容平台剥离 `/api` 前缀与保留前缀两种情况。
 - 前端使用 hash 路由，无需配置 SPA rewrite。
 - 生产环境必须绑定自定义域名；预览域名有访问时效限制。
 
@@ -49,7 +49,7 @@ EdgeOne Makers Pages 项目
 2. 项目构建设置直接读取仓库的 `edgeone.json`。确认构建 Node 为 22.11.0；**不要用更高版本覆盖**（平台预装列表见 [edgeone.json 文档](https://pages.edgeone.ai/zh/document/edgeone-json)）。
 3. 构建过程中 `pnpm install --frozen-lockfile` 使用锁定版本 `pnpm@10.28.2`（写在本项目 `package.json` 的 `packageManager`）。如果所用平台构建器没有通过 Corepack 读取 `packageManager`，请把安装/构建命令改为 `npx -y pnpm@10.28.2 ...`，避免 Node 22.11 执行 pnpm 11（pnpm 11 需要 Node ≥ 22.13）。
 4. 绑定自定义域名并配置 HTTPS 证书。后台和 API 同域，无需额外 CORS。
-5. Cloud Functions 只保留 Node 函数入口；`maxDuration` 为 60 秒。2000 篇以上的全量重建可能接近上限，必要时拆批或重试。
+5. Node Functions 只保留一个 Express 入口；`maxDuration` 为 60 秒。2000 篇以上的全量重建可能接近上限，必要时拆批或重试。
 
 ## 4. Makers PostgreSQL
 
@@ -249,6 +249,7 @@ Content-Type: application/json
 | 现象 | 检查 |
 |---|---|
 | 首次打开提示数据库不可用 | PG 是否绑定、迁移是否执行、`MY_PG_*` 是否注入、部署是否重新发布 |
+| 提示“数据库尚未准备就绪”，但 `MY_PG_URL` / `MY_PG_SECRET_KEY` 已配置 | 先看 `GET <域名>/api/setup/status` 是否返回 JSON。若返回 `index.html` 或 200 HTML，说明 `/api` 没匹配到 Node Functions；确认生成入口位于 `node-functions/api/[[default]].js` 且已提交并部署。若返回 JSON 的 `dbReady:false`，再看其 `error` 与 PG 绑定/迁移 |
 | 提交 GitHub 返回 403/404 | PAT 是否含目标仓库 Contents 读写、分支是否存在、是否被保护规则拦截 |
 | 提交成功但部署状态一直 queued | 是否配置了 `MAKERS_API_TOKEN`；Webhook 是否订阅；控制台密钥令牌是否等于 `WEBHOOK_SECRET`；项目/分支是否正确 |
 | Webhook 401 | Makers 发送 Bearer Token 吗；Token 是否与 `WEBHOOK_SECRET` 一致；HMAC/URL token 是否误用 |

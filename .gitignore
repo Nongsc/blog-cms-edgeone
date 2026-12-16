@@ -1,7 +1,6 @@
 # Dependencies and build outputs
 node_modules/
 dist/
-cloud-functions/api/
 coverage/
 *.tsbuildinfo
 
