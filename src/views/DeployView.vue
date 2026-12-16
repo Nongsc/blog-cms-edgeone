@@ -274,7 +274,7 @@ onMounted(load)
     <div class="page-head">
       <div>
         <h1>部署记录</h1>
-        <p>状态由 Makers Webhook 回传驱动：created → building → succeeded / failed，超时未收到终态会标记 stale。</p>
+        <p>部署状态由 Makers Webhook 实时回传，并在打开/刷新本页时向 Makers API 校准：queued → building → succeeded / failed；超时未收到终态会标记 stale。</p>
         <div class="page-spec">G6 / D-01 ~ D-07 / DRR-16 · 端点 /api/webhook/makers</div>
       </div>
       <div class="page-actions">
