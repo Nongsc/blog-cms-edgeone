@@ -103,6 +103,7 @@ pnpm check         # typecheck + test + production build
 | `MAKERS_API_TOKEN` | Makers API Token，用 `deployments.get` 反查 Webhook 的 commit；没有它部署状态保持未知 |
 | `MAKERS_API_REGION` | 可选，`china` / `global`；需与 API Token 所属站点一致（不一致会报 “Token usage region is incorrect”），不填由 SDK 探测 |
 | `MAKERS_PROJECT_ID` | 可选，只接收指定项目的 Webhook |
+| `PUBLIC_BASE_URL` | 生产推荐，CMS 对外公开的 origin（如 `https://cms.example.com`）；Webhook URL 不能从 EdgeOne 内部函数 Host 推导 |
 | `CRON_SECRET` | 可选，外部定时调用 `POST /api/cron/projection/rebuild` 的凭证 |
 | `GITHUB_REPO` / `GITHUB_BRANCH` / `GITHUB_TOKEN` | 可选；PG 不可用时让文章列表回落到仓库直读，正常运行时请在系统设置里配置 GitHub |
 | `DEMO_MODE` | 仅本地/演示；生产必须为 `false` 或不设置 |

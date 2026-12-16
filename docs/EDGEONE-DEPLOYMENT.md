@@ -98,6 +98,7 @@ EdgeOne Makers Pages 项目
 | `MAKERS_API_TOKEN` | 是（真实部署态） | 在 Makers 控制台 API Token 页面创建；用于把 deployment Webhook 反查回 commit |
 | `MAKERS_API_REGION` | 否 | `china` / `global`；必须与 API Token 所属站点一致，不填由 Makers SDK 自动探测 |
 | `MAKERS_PROJECT_ID` | 否 | 只接受指定项目的 Webhook，避免多项目 Webhook 串数据 |
+| `PUBLIC_BASE_URL` | 生产推荐 | CMS 对外公开的 origin，如 `https://cms.example.com`；用于生成 Webhook URL 与媒体 URL |
 | `CRON_SECRET` | 否 | 外部定时器调用投影重建时使用 |
 | `GITHUB_REPO`、`GITHUB_BRANCH`、`GITHUB_TOKEN` | 否 | 仅用于 PG 不可用时的读取回落；正常 GitHub 配置在后台加密存 PG |
 | `DEMO_MODE` | 否 | 仅本地演示使用；生产设 `false` |
@@ -166,11 +167,12 @@ Authorization: Bearer <在控制台配置的密钥令牌>
 
 ### 7.2 控制台配置
 
-1. Makers 控制台 → Webhooks → 新建：
+1. Makers 控制台 → 设置 → Webhooks → 新建：
    - 项目：指定项目（推荐）或全部项目；
    - 事件：`deployment.created`、`deployment.succeeded`、`deployment.failed`；
-   - URL：`https://<你的后台域名>/api/webhook/makers`；
+   - URL：`https://<你的 CMS 公网域名>/api/webhook/makers`；
    - 密钥令牌：填与 `WEBHOOK_SECRET` 相同的值。若留空由平台自动生成，需要把自动生成值填写到环境变量。
+   - **不要把 EdgeOne Node Functions 收到的内部 Host（`*.qcloudteo.com`）填成 Webhook URL**。这是 `getOrigin` 的请求头回落值，外部投递应使用已绑定 HTTPS 的自定义域名。CMS 项目请设置 `PUBLIC_BASE_URL=https://<你的 CMS 公网域名>`，这样“部署记录 → Webhook 端点”显示的也是公网地址。
 2. 如需创建 API Token，控制台切到“API Token”页，记下 Token 并放到 `MAKERS_API_TOKEN`。可以参考 [API Token 文档](https://makers.edgeone.link/document/api-token)。
 3. 部署后在后台“部署记录”的 Webhook 卡片确认：
    - 密钥配置：已配置；

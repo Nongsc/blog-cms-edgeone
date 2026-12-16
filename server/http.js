@@ -1,3 +1,5 @@
+import { env } from './env.js'
+
 export class HttpError extends Error {
   constructor(status, code, message, details) {
     super(message)
@@ -57,6 +59,18 @@ export function getClientIp(req) {
 }
 
 export function getOrigin(req) {
+  // EdgeOne Makers Node Functions 收到的 Host 可能是内部 SCF 域名
+  // （*.qcloudteo.com）。公网 Webhook URL 不能从该 Host 推导；部署时用
+  // PUBLIC_BASE_URL 固定对外 origin。本地未配置时仍回落到请求头。
+  const configured = env('PUBLIC_BASE_URL').trim()
+  if (configured) {
+    try {
+      const url = new URL(configured)
+      if (url.protocol === 'http:' || url.protocol === 'https:') return url.origin
+    } catch {
+      // 忽略格式错误的配置，继续使用请求头回退。
+    }
+  }
   const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim()
   const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim()
   return host ? `${proto}://${host}` : ''

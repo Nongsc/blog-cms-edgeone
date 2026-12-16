@@ -9,6 +9,24 @@ test('.env.development 只包含 Vite 公共变量，不放服务端凭据', () 
   assert.deepEqual(unsafe, [], `把服务端变量移到 .env.local：${unsafe.join(', ')}`)
 })
 
+test('getOrigin 优先使用 PUBLIC_BASE_URL，避免泄漏 EdgeOne 内部函数域名', async () => {
+  const { getOrigin } = await import('../../server/http.js')
+  const internalReq = {
+    headers: { 'x-forwarded-host': 'pages-pro-52-3e62.pages-scf-gz-pro.qcloudteo.com', 'x-forwarded-proto': 'http' },
+    protocol: 'http',
+  }
+  const previous = process.env.PUBLIC_BASE_URL
+  try {
+    process.env.PUBLIC_BASE_URL = 'https://cms.livejourney.cn/'
+    assert.equal(getOrigin(internalReq), 'https://cms.livejourney.cn')
+    delete process.env.PUBLIC_BASE_URL
+    assert.equal(getOrigin(internalReq), 'http://pages-pro-52-3e62.pages-scf-gz-pro.qcloudteo.com')
+  } finally {
+    if (previous === undefined) delete process.env.PUBLIC_BASE_URL
+    else process.env.PUBLIC_BASE_URL = previous
+  }
+})
+
 test('.env.example 的必需密钥字段保持空值（不放真实凭据）', () => {
   const values = dotenv.parse(fs.readFileSync('.env.example', 'utf8'))
   for (const key of ['MY_PG_URL', 'MY_PG_SECRET_KEY', 'MASTER_KEY', 'JWT_SECRET', 'WEBHOOK_SECRET', 'SETUP_TOKEN', 'MAKERS_API_TOKEN', 'GITHUB_TOKEN', 'CRON_SECRET']) {
