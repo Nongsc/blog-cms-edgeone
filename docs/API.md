@@ -1,6 +1,6 @@
 # API 参考
 
-前端通过同源 `/api` 调用。生产部署时 EdgeOne Node Functions 入口位于 `node-functions/api/[[default]].js`，平台可能剥离 `/api` 前缀；应用对两种路径都做了挂载，因此浏览器只需访问 `/api/...`。
+前端通过同源 `/api` 调用。生产部署时 EdgeOne Makers Node.js Functions 入口位于 `cloud-functions/api/[[default]].js`，平台可能剥离 `/api` 前缀；应用对两种路径都做了挂载，因此浏览器只需访问 `/api/...`。
 
 ## 约定
 

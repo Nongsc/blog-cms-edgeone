@@ -22,5 +22,5 @@
     }
   },
   "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.vue", "types/**/*.d.ts"],
-  "exclude": ["node_modules", "dist", "node-functions"]
+  "exclude": ["node_modules", "dist", "cloud-functions"]
 }
