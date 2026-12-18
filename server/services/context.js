@@ -61,28 +61,16 @@ export async function getRepositorySetting() {
       ...setting.value,
       token,
       hasToken: Boolean(token),
-      fromEnv: false,
     }
   }
-  if (!isDemo() && env('GITHUB_REPO') && env('GITHUB_TOKEN')) {
-    return {
-      platform: 'github',
-      repo: env('GITHUB_REPO'),
-      branch: env('GITHUB_BRANCH', 'main'),
-      framework: 'valaxy',
-      token: env('GITHUB_TOKEN'),
-      hasToken: true,
-      fromEnv: true,
-    }
-  }
+  // 仓库绑定只来自系统设置（system_config.key = 'repository'），不读取 GITHUB_* 环境变量。
   return {
     platform: 'github',
     repo: '',
-    branch: env('GITHUB_BRANCH', 'main'),
+    branch: 'main',
     framework: 'valaxy',
     token: '',
     hasToken: false,
-    fromEnv: false,
   }
 }
 

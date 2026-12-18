@@ -4,21 +4,16 @@ import { useRoute, useRouter } from 'vue-router'
 import {
   Plus,
   Search,
-  RefreshCw,
-  FileText,
-  Pencil,
-  Trash2,
-  FolderOpen,
-  ChevronLeft,
-  ChevronRight,
-  RotateCcw,
-  LoaderCircle,
-  Files,
-} from 'lucide-vue-next'
-import { api, formatDate } from '@/api/client'
-import { useUiStore } from '@/stores/ui'
-import { useWorkspaceStore } from '@/stores/workspace'
-import BaseModal from '@/components/BaseModal.vue'
+  Refresh,
+  RefreshLeft,
+  FolderOpened,
+  EditPen,
+  Delete,
+} from '@element-plus/icons-vue'
+import { api } from '@/api/client'
+import { useUiStore } from '@/store/modules/cmsUi'
+import { useWorkspaceStore } from '@/store/modules/cmsWorkspace'
+import { PureTableBar } from '@/components/RePureTableBar'
 
 const route = useRoute()
 const router = useRouter()
@@ -34,12 +29,21 @@ const sourceNote = ref('')
 const loading = ref(false)
 const error = ref('')
 const selected = reactive<Record<string, boolean>>({})
+const tableRef = ref<any>(null)
 const createOpen = ref(false)
 const creating = ref(false)
 const createError = ref('')
 const slugTouched = ref(false)
 
-const filters = reactive({
+const filters = reactive<{
+  q: string
+  collection: string
+  status: string
+  tag: string
+  from: string | null
+  to: string | null
+  sort: string
+}>({
   q: '',
   collection: '',
   status: '',
@@ -55,16 +59,18 @@ const createForm = reactive({
   date: defaultDate(),
 })
 
+const columns: TableColumnList = [
+  { type: 'selection', width: 48 },
+  { label: '标题', prop: 'title', slot: 'title', minWidth: 260 },
+  { label: '状态', prop: 'status', slot: 'status', width: 104 },
+  { label: '分类 / 标签', prop: 'categories', slot: 'taxonomy', minWidth: 180 },
+  { label: '日期', prop: 'date', width: 152, showOverflowTooltip: true },
+  { label: '字数', prop: 'wordCount', width: 80, align: 'right' },
+  { label: '草稿集', prop: 'pending', slot: 'draft', width: 108 },
+  { label: '操作', slot: 'operation', width: 160, fixed: 'right' },
+]
+
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
-const pageNumbers = computed(() => {
-  const current = page.value
-  const last = totalPages.value
-  const numbers: number[] = []
-  const start = Math.max(1, current - 2)
-  const end = Math.min(last, start + 4)
-  for (let i = Math.max(1, end - 4); i <= end; i++) numbers.push(i)
-  return numbers
-})
 const selectedCount = computed(() => Object.values(selected).filter(Boolean).length)
 
 function defaultDate() {
@@ -95,6 +101,16 @@ watch(
   },
 )
 
+function clearSelection() {
+  tableRef.value?.getTableRef?.()?.clearSelection?.()
+  for (const key of Object.keys(selected)) delete selected[key]
+}
+
+function onSelectionChange(rows: any[]) {
+  for (const key of Object.keys(selected)) delete selected[key]
+  for (const row of rows) selected[row.path] = true
+}
+
 async function load() {
   loading.value = true
   error.value = ''
@@ -116,6 +132,7 @@ async function load() {
     total.value = data.total
     source.value = data.source
     sourceNote.value = data.note || ''
+    clearSelection()
   } catch (err) {
     error.value = ui.errorMessage(err, '文章加载失败')
   } finally {
@@ -241,16 +258,20 @@ async function bulkDelete() {
     }
   }
   ui.toast(`已加入 ${done} 条删除改动`)
-  for (const key of Object.keys(selected)) delete selected[key]
+  clearSelection()
   await refresh()
 }
 
-function statusClass(status: string) {
-  return status === 'published' ? 'g' : status === 'draft' ? 'o' : status === 'pending' ? 'b' : 'n'
+function statusTagType(status: string): 'success' | 'warning' | 'primary' | 'info' {
+  return status === 'published' ? 'success' : status === 'draft' ? 'warning' : status === 'pending' ? 'primary' : 'info'
 }
 
 function statusLabel(status: string) {
   return status || 'draft'
+}
+
+function changeLabel(changeType: string) {
+  return changeType === 'create' ? '新建' : changeType === 'delete' ? '待删除' : '已修改'
 }
 
 onMounted(async () => {
@@ -264,263 +285,319 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div>
-    <div class="page-head">
-      <div>
-        <h1>文章管理</h1>
-        <p>列表读取投影库（快），编辑单篇读取仓库原文（准）。保存先进入草稿集，不直接推送 GitHub。</p>
-        <div class="page-spec">A-01 ~ A-09 · G4 · 草稿集 {{ ws.pendingCount }} 项</div>
+  <div class="cms-page">
+    <div class="cms-page-head">
+      <div class="cms-page-head__main">
+        <h2 class="cms-page-title">文章管理</h2>
+        <p class="cms-page-desc">
+          列表读取投影库（快），编辑单篇读取仓库原文（准）。保存先进入草稿集，不直接推送 GitHub。
+        </p>
+        <div class="cms-muted cms-small cms-mt-sm">A-01 ~ A-09 · G4 · 草稿集 {{ ws.pendingCount }} 项</div>
       </div>
-      <div class="page-actions">
-        <button class="btn gho" type="button" :disabled="loading" @click="refresh">
-          <RefreshCw :size="15" :class="{ spinning: loading }" /> 刷新
-        </button>
-        <RouterLink to="/changeset" class="btn gho"><FolderOpen :size="15" /> 草稿集{{ ws.pendingCount ? `（${ws.pendingCount}）` : '' }}</RouterLink>
-        <button class="btn pri" type="button" @click="openCreate"><Plus :size="15" /> 新建文章</button>
+      <div class="cms-page-actions">
+        <el-button :icon="Refresh" :loading="loading" @click="refresh">刷新</el-button>
+        <el-button :icon="FolderOpened" @click="router.push('/changeset')">
+          草稿集{{ ws.pendingCount ? `（${ws.pendingCount}）` : '' }}
+        </el-button>
+        <el-button type="primary" :icon="Plus" @click="openCreate">新建文章</el-button>
       </div>
     </div>
 
-    <div v-if="sourceNote" class="alert b">
-      <Files :size="18" class="ico" />
-      <div><b>正在从仓库回退读取</b> {{ sourceNote }}</div>
-    </div>
-    <div v-if="error" class="alert r">
-      <span class="spacer">{{ error }}</span>
-      <button class="btn sm gho" type="button" @click="load">重试</button>
-    </div>
+    <el-alert
+      v-if="sourceNote"
+      type="info"
+      :closable="false"
+      show-icon
+      title="正在从仓库回退读取"
+      :description="sourceNote"
+    />
 
-    <div class="card">
+    <el-alert v-if="error" type="error" :closable="false" show-icon :title="error">
+      <el-button size="small" @click="load">重试</el-button>
+    </el-alert>
+
+    <el-card shadow="never">
       <div class="filter-row">
-        <div class="search-box">
-          <Search :size="15" />
-          <input v-model="filters.q" class="inp sm" placeholder="搜索标题 / 正文 / slug" @keyup.enter="applyFilters" />
-        </div>
-        <select v-model="filters.collection" class="inp sm" @change="applyFilters">
-          <option value="">全部集合</option>
-          <option value="posts">posts</option>
-          <option value="pages">pages</option>
-        </select>
-        <select v-model="filters.status" class="inp sm" @change="applyFilters">
-          <option value="">全部状态</option>
-          <option value="published">published</option>
-          <option value="draft">draft</option>
-          <option value="pending">pending</option>
-          <option value="archived">archived</option>
-        </select>
-        <input v-model="filters.tag" class="inp sm" style="width: 130px" placeholder="标签 / 分类" @keyup.enter="applyFilters" />
-        <label class="date-box">
-          <span>从</span>
-          <input v-model="filters.from" class="inp sm" type="date" @change="applyFilters" />
-        </label>
-        <label class="date-box">
-          <span>到</span>
-          <input v-model="filters.to" class="inp sm" type="date" @change="applyFilters" />
-        </label>
-        <select v-model="filters.sort" class="inp sm" style="width: 128px" aria-label="排序" @change="applyFilters">
-          <option value="pub_date_desc">最新发布</option>
-          <option value="pub_date_asc">最早发布</option>
-          <option value="title_asc">标题 A → Z</option>
-          <option value="title_desc">标题 Z → A</option>
-        </select>
-        <button class="btn gho sm" type="button" @click="resetFilters"><RotateCcw :size="14" /> 重置</button>
-        <span class="spacer" />
-        <span class="filter-count">共 {{ total }} 篇</span>
+        <el-form :inline="true" class="cms-toolbar filter-form" @submit.prevent>
+          <el-form-item>
+            <el-input
+              v-model="filters.q"
+              placeholder="搜索标题 / 正文 / slug"
+              clearable
+              :prefix-icon="Search"
+              style="width: 230px"
+              @keyup.enter="applyFilters"
+              @clear="applyFilters"
+            />
+          </el-form-item>
+          <el-form-item>
+            <el-select
+              v-model="filters.collection"
+              placeholder="全部集合"
+              aria-label="集合"
+              style="width: 140px"
+              @change="applyFilters"
+            >
+              <el-option label="全部集合" value="" />
+              <el-option label="posts" value="posts" />
+              <el-option label="pages" value="pages" />
+            </el-select>
+          </el-form-item>
+          <el-form-item>
+            <el-select
+              v-model="filters.status"
+              placeholder="全部状态"
+              aria-label="状态"
+              style="width: 140px"
+              @change="applyFilters"
+            >
+              <el-option label="全部状态" value="" />
+              <el-option label="published" value="published" />
+              <el-option label="draft" value="draft" />
+              <el-option label="pending" value="pending" />
+              <el-option label="archived" value="archived" />
+            </el-select>
+          </el-form-item>
+          <el-form-item>
+            <el-input
+              v-model="filters.tag"
+              placeholder="标签 / 分类"
+              clearable
+              style="width: 150px"
+              @keyup.enter="applyFilters"
+              @clear="applyFilters"
+            />
+          </el-form-item>
+          <el-form-item label="从">
+            <el-date-picker
+              v-model="filters.from"
+              type="date"
+              value-format="YYYY-MM-DD"
+              placeholder="开始日期"
+              style="width: 140px"
+              @change="applyFilters"
+            />
+          </el-form-item>
+          <el-form-item label="到">
+            <el-date-picker
+              v-model="filters.to"
+              type="date"
+              value-format="YYYY-MM-DD"
+              placeholder="结束日期"
+              style="width: 140px"
+              @change="applyFilters"
+            />
+          </el-form-item>
+          <el-form-item>
+            <el-select
+              v-model="filters.sort"
+              aria-label="排序"
+              style="width: 140px"
+              @change="applyFilters"
+            >
+              <el-option label="最新发布" value="pub_date_desc" />
+              <el-option label="最早发布" value="pub_date_asc" />
+              <el-option label="标题 A → Z" value="title_asc" />
+              <el-option label="标题 Z → A" value="title_desc" />
+            </el-select>
+          </el-form-item>
+          <el-form-item>
+            <el-button :icon="RefreshLeft" @click="resetFilters">重置</el-button>
+          </el-form-item>
+        </el-form>
+        <span class="cms-muted cms-small cms-nowrap filter-count">共 {{ total }} 篇</span>
       </div>
 
       <div v-if="selectedCount" class="bulk-bar">
-        <span>已选择 {{ selectedCount }} 篇</span>
-        <button class="btn xs dan" type="button" @click="bulkDelete"><Trash2 :size="13" /> 加入删除改动</button>
-        <button class="btn xs gho" type="button" @click="Object.keys(selected).forEach((key) => (selected[key] = false))">取消选择</button>
+        <span class="cms-small">已选择 {{ selectedCount }} 篇</span>
+        <el-button size="small" type="danger" plain :icon="Delete" @click="bulkDelete">
+          加入删除改动
+        </el-button>
+        <el-button size="small" @click="clearSelection">取消选择</el-button>
       </div>
 
-      <div v-if="loading && !posts.length" class="loading-block">
-        <LoaderCircle :size="18" class="spin" /> 加载文章…
-      </div>
-      <div v-else-if="!posts.length" class="empty">
-        <FileText :size="36" class="ico" />
-        <b>没有符合条件的文章</b>
-        <span>调整筛选条件，或新建一篇草稿。</span>
-        <div style="margin-top: 14px"><button class="btn pri sm" type="button" @click="openCreate"><Plus :size="14" /> 新建文章</button></div>
-      </div>
-      <div v-else class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th style="width: 30px">
-                <input
-                  type="checkbox"
-                  aria-label="全选"
-                  :checked="posts.length > 0 && posts.every((item) => selected[item.path])"
-                  @change="posts.forEach((item) => (selected[item.path] = ($event.target as HTMLInputElement).checked))"
-                />
-              </th>
-              <th>标题</th>
-              <th style="width: 96px">状态</th>
-              <th style="width: 180px">分类 / 标签</th>
-              <th style="width: 108px">日期</th>
-              <th style="width: 76px">字数</th>
-              <th style="width: 125px">草稿集</th>
-              <th style="width: 138px">操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="item in posts" :key="item.path">
-              <td>
-                <input v-model="selected[item.path]" type="checkbox" :aria-label="`选择 ${item.title}`" />
-              </td>
-              <td>
-                <div class="title-cell">
-                  <b>{{ item.title }}</b>
-                  <span class="tag n" style="margin-left: 6px">{{ item.collection }}</span>
-                  <div class="mono cell-sub">{{ item.path }}</div>
+      <PureTableBar title="文章列表" :columns="columns" @refresh="load">
+        <template #buttons>
+          <el-button type="primary" :icon="Plus" @click="openCreate">新建文章</el-button>
+        </template>
+        <template #default="{ size, dynamicColumns }">
+          <pure-table
+            ref="tableRef"
+            row-key="path"
+            :loading="loading"
+            :size="size"
+            :data="posts"
+            :columns="dynamicColumns"
+            @selection-change="onSelectionChange"
+          >
+            <template #title="{ row }">
+              <div class="title-cell">
+                <span class="post-title">{{ row.title }}</span>
+                <el-tag size="small" type="info" effect="plain">{{ row.collection }}</el-tag>
+              </div>
+              <div class="cms-mono cms-muted">{{ row.path }}</div>
+            </template>
+
+            <template #status="{ row }">
+              <el-tag :type="statusTagType(row.status)" size="small" effect="light">
+                {{ statusLabel(row.status) }}
+              </el-tag>
+            </template>
+
+            <template #taxonomy="{ row }">
+              <div v-if="row.categories?.length" class="cms-small">{{ row.categories.join(' / ') }}</div>
+              <div v-if="row.tags?.length" class="cms-small cms-muted">{{ row.tags.join(' · ') }}</div>
+              <span v-if="!row.categories?.length && !row.tags?.length" class="cms-muted">—</span>
+            </template>
+
+            <template #draft="{ row }">
+              <el-tag v-if="row.pending" type="warning" size="small" effect="light">
+                {{ changeLabel(row.changeType) }}
+              </el-tag>
+              <el-tag v-else type="info" size="small" effect="plain">无改动</el-tag>
+            </template>
+
+            <template #operation="{ row }">
+              <el-button link type="primary" size="small" :icon="EditPen" @click="editPost(row)">
+                编辑
+              </el-button>
+              <el-button link type="danger" size="small" :icon="Delete" title="删除" @click="deletePost(row)">
+                删除
+              </el-button>
+            </template>
+
+            <template #empty>
+              <el-empty description="没有符合条件的文章" :image-size="72">
+                <div class="cms-muted cms-small">调整筛选条件，或新建一篇草稿。</div>
+                <div class="cms-mt">
+                  <el-button type="primary" size="small" :icon="Plus" @click="openCreate">
+                    新建文章
+                  </el-button>
                 </div>
-              </td>
-              <td>
-                <span class="tag" :class="statusClass(item.status)"><span class="pd" />{{ statusLabel(item.status) }}</span>
-              </td>
-              <td>
-                <div v-if="item.categories?.length" class="small">{{ item.categories.join(' / ') }}</div>
-                <div class="cell-sub" v-if="item.tags?.length">{{ item.tags.join(' · ') }}</div>
-                <span v-if="!item.categories?.length && !item.tags?.length" class="muted">—</span>
-              </td>
-              <td>
-                <div class="small">{{ item.date }}</div>
-              </td>
-              <td class="small muted">{{ item.wordCount }}</td>
-              <td>
-                <span v-if="item.pending" class="tag o"><span class="pd" />{{ item.changeType === 'create' ? '新建' : item.changeType === 'delete' ? '待删除' : '已修改' }}</span>
-                <span v-else class="tag n">无改动</span>
-              </td>
-              <td>
-                <div class="table-actions">
-                  <button class="btn xs gho" type="button" @click="editPost(item)"><Pencil :size="13" /> 编辑</button>
-                  <button class="btn xs gho" type="button" style="color: var(--error)" title="删除" @click="deletePost(item)">
-                    <Trash2 :size="13" />
-                  </button>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+              </el-empty>
+            </template>
+          </pure-table>
+        </template>
+      </PureTableBar>
 
-      <div v-if="totalPages > 1" class="pagination">
-        <span>每页 {{ pageSize }} 篇 · 共 {{ total }} 篇</span>
-        <button type="button" :disabled="page <= 1" @click="goPage(page - 1)"><ChevronLeft :size="15" /></button>
-        <button v-for="n in pageNumbers" :key="n" type="button" :class="{ on: n === page }" @click="goPage(n)">{{ n }}</button>
-        <button type="button" :disabled="page >= totalPages" @click="goPage(page + 1)"><ChevronRight :size="15" /></button>
-      </div>
-    </div>
-
-    <BaseModal :open="createOpen" title="新建文章" @close="createOpen = false">
-      <template #icon><FileText :size="18" style="color: var(--theme)" /></template>
-      <div class="field">
-        <label for="new-title">标题 <span class="req">*</span></label>
-        <input id="new-title" v-model="createForm.title" class="inp" placeholder="文章标题" autofocus @keyup.enter="createPost" />
-      </div>
-      <div class="field">
-        <label for="new-slug">slug <span class="req">*</span></label>
-        <input
-          id="new-slug"
-          v-model="createForm.slug"
-          class="inp mono"
-          placeholder="kebab-case"
-          @input="slugTouched = true"
+      <div v-if="totalPages > 1" class="cms-row cms-mt pagination-row">
+        <span class="cms-muted cms-small">每页 {{ pageSize }} 篇 · 共 {{ total }} 篇</span>
+        <span class="cms-grow" />
+        <el-pagination
+          background
+          layout="prev, pager, next"
+          :total="total"
+          :page-size="pageSize"
+          :current-page="page"
+          @current-change="goPage"
         />
-        <div class="tip">文件路径：pages/posts/{{ createForm.slug || '...' }}.md。保存为草稿，提交前不会推送 GitHub。</div>
       </div>
-      <div class="field">
-        <label for="new-date">发布日期</label>
-        <input id="new-date" v-model="createForm.date" class="inp mono" placeholder="YYYY-MM-DD HH:mm" />
-      </div>
-      <div v-if="createError" class="form-error">{{ createError }}</div>
-      <div class="alert b" style="margin: 16px 0 0">
-        <span>创建后会立即进入编辑器。正文使用 Monaco，frontmatter 使用表单；保存后改动只进入草稿集。</span>
-      </div>
+    </el-card>
+
+    <el-dialog
+      v-model="createOpen"
+      title="新建文章"
+      width="560px"
+      append-to-body
+      destroy-on-close
+      align-center
+      class="cms-dialog"
+    >
+      <el-form :model="createForm" label-position="top" @submit.prevent>
+        <el-form-item label="标题" required>
+          <el-input
+            id="new-title"
+            v-model="createForm.title"
+            placeholder="文章标题"
+            @keyup.enter="createPost"
+          />
+        </el-form-item>
+        <el-form-item label="slug" required>
+          <el-input
+            id="new-slug"
+            v-model="createForm.slug"
+            class="cms-mono"
+            placeholder="kebab-case"
+            @input="slugTouched = true"
+          />
+          <div class="cms-muted cms-small cms-mt-sm">
+            文件路径：pages/posts/{{ createForm.slug || '...' }}.md。保存为草稿，提交前不会推送 GitHub。
+          </div>
+        </el-form-item>
+        <el-form-item label="发布日期">
+          <el-input
+            id="new-date"
+            v-model="createForm.date"
+            class="cms-mono"
+            placeholder="YYYY-MM-DD HH:mm"
+          />
+        </el-form-item>
+      </el-form>
+
+      <el-alert v-if="createError" type="error" :closable="false" show-icon :title="createError" />
+
+      <el-alert
+        class="cms-mt"
+        type="info"
+        :closable="false"
+        show-icon
+        title="创建后会立即进入编辑器。正文使用 Monaco，frontmatter 使用表单；保存后改动只进入草稿集。"
+      />
+
       <template #footer>
-        <button class="btn gho" type="button" :disabled="creating" @click="createOpen = false">取消</button>
-        <button class="btn pri" type="button" :disabled="creating" @click="createPost">
-          <LoaderCircle v-if="creating" :size="15" class="spin" /> 创建并编辑
-        </button>
+        <el-button :disabled="creating" @click="createOpen = false">取消</el-button>
+        <el-button type="primary" :loading="creating" @click="createPost">创建并编辑</el-button>
       </template>
-    </BaseModal>
+    </el-dialog>
   </div>
 </template>
 
 <style scoped>
-.search-box {
+.filter-row {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  padding: 0 8px;
-  color: var(--text3);
-  background: #fff;
-  min-width: 250px;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
 }
 
-.search-box .inp {
-  border: 0;
-  outline: none;
-  height: 28px;
-  padding: 0;
-  width: 220px;
+.filter-form {
+  flex: 1 1 auto;
+  margin-bottom: 0;
 }
 
-.date-box {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  color: var(--text3);
-}
-
-.date-box .inp {
-  width: 128px;
+.filter-count {
+  line-height: 32px;
 }
 
 .bulk-bar {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 10px;
-  margin-bottom: 10px;
-  background: var(--theme-light);
-  border-radius: var(--r-md);
-  font-size: 12px;
-  color: var(--theme);
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  border-radius: 6px;
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
 }
 
 .title-cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
   line-height: 1.45;
-  min-width: 220px;
+  min-width: 0;
 }
 
-.form-error {
-  padding: 9px 12px;
-  border-radius: 8px;
-  background: var(--error-bg);
-  color: #cb272d;
-  font-size: 12px;
+.post-title {
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+  word-break: break-word;
 }
 
-.spin {
-  animation: spin 0.8s linear infinite;
-}
-
-.spinning {
-  animation: spin 0.8s linear infinite;
-}
-
-@media (max-width: 800px) {
-  .search-box {
-    min-width: 100%;
-    flex: 1;
-  }
-
-  .search-box .inp {
-    width: 100%;
-  }
+.pagination-row {
+  align-items: center;
 }
 </style>

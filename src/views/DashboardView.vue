@@ -1,26 +1,25 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import {
-  Plus,
-  FileText,
-  PackageOpen,
-  ShieldCheck,
-  Images,
-  Rocket,
-  Database,
-  TriangleAlert,
-  CircleCheck,
-  RefreshCw,
   ArrowRight,
-  WifiOff,
-  Link2,
-  Settings as SettingsIcon,
-} from 'lucide-vue-next'
+  CircleCheck,
+  DataAnalysis,
+  Document,
+  FolderOpened,
+  Monitor,
+  Picture,
+  Plus,
+  Promotion,
+  Refresh,
+  Setting,
+  WarningFilled,
+} from '@element-plus/icons-vue'
 import { api, formatBytes, relativeTime } from '@/api/client'
-import { useWorkspaceStore } from '@/stores/workspace'
+import { useWorkspaceStore } from '@/store/modules/cmsWorkspace'
 
 const ws = useWorkspaceStore()
+const router = useRouter()
 const logs = ref<any[]>([])
 const logsError = ref('')
 const loading = ref(true)
@@ -33,13 +32,20 @@ const passRate = computed(() => {
   return Math.round((data.summary.passed / data.scope.posts) * 100)
 })
 
-const statusMeta: Record<string, { label: string; cls: string; dot: string }> = {
-  queued: { label: '等待部署', cls: 'b', dot: 'b' },
-  building: { label: '构建中', cls: 'b', dot: 'b' },
-  succeeded: { label: '已上线', cls: 'g', dot: 'g' },
-  failed: { label: '构建失败', cls: 'r', dot: 'r' },
-  unknown: { label: '状态未知', cls: 'o', dot: 'o' },
-  stale: { label: '状态过期', cls: 'o', dot: 'o' },
+type AlertTone = 'r' | 'o' | 'b'
+const alertType: Record<AlertTone, 'error' | 'warning' | 'info'> = {
+  r: 'error',
+  o: 'warning',
+  b: 'info',
+}
+
+const statusMeta: Record<string, { label: string; type: 'primary' | 'success' | 'warning' | 'danger' | 'info' }> = {
+  queued: { label: '等待部署', type: 'primary' },
+  building: { label: '构建中', type: 'primary' },
+  succeeded: { label: '已上线', type: 'success' },
+  failed: { label: '构建失败', type: 'danger' },
+  unknown: { label: '状态未知', type: 'warning' },
+  stale: { label: '状态过期', type: 'warning' },
 }
 
 function meta(status: string) {
@@ -47,20 +53,11 @@ function meta(status: string) {
 }
 
 const alerts = computed(() => {
-  const list: Array<{ key: string; tone: 'r' | 'o' | 'b'; title: string; text: string; to: string; action: string }> = []
+  const list: Array<{ key: string; tone: AlertTone; title: string; text: string; to: string; action: string }> = []
   const data = summary.value
   if (!data) return list
-  if (data.deploy.failed.length) {
-    const item = data.deploy.failed[0]
-    list.push({
-      key: 'deploy',
-      tone: 'r',
-      title: `commit ${item.shortSha} 构建失败`,
-      text: item.note || '请查看部署记录，必要时一键回滚。',
-      to: '/deploy',
-      action: '处理失败部署',
-    })
-  }
+  // 概览不展示部署失败警告（el-alert 及其待办项）：部署由 EdgeOne Makers 控制，
+  // 失败状态仅在「部署记录」中只读查看，并从那里跳转 Makers 控制台处理。
   if (data.lint?.summary?.errors) {
     list.push({
       key: 'lint',
@@ -121,192 +118,259 @@ onMounted(load)
 </script>
 
 <template>
-  <div>
-    <div class="page-head">
-      <div>
-        <h1>概览</h1>
-        <p>仓库健康度、待办事项与最近部署。当前工作区{{ summary?.demo ? '使用演示数据' : '连接真实内容仓库' }}。</p>
-        <div class="page-spec">views/dashboard · G6 / F-03 / M-01</div>
+  <div class="cms-page">
+    <div class="cms-page-head">
+      <div class="cms-page-head__main">
+        <h2 class="cms-page-title">概览</h2>
+        <p class="cms-page-desc">
+          仓库健康度、待办事项与最近部署。当前工作区{{ summary?.demo ? '使用演示数据' : '连接真实内容仓库' }}。
+        </p>
       </div>
-      <div class="page-actions">
-        <button class="btn gho" type="button" :disabled="loading" @click="load">
-          <RefreshCw :size="15" :class="{ spinning: loading }" /> 刷新
-        </button>
-        <RouterLink to="/posts?new=1" class="btn pri"><Plus :size="15" /> 写新文章</RouterLink>
-      </div>
-    </div>
-
-    <div v-if="summary" class="grid g4" style="margin-bottom: var(--s4)">
-      <div class="stat">
-        <div class="v">{{ summary.projection.postCount }}</div>
-        <div class="l">文章与页面</div>
-        <div class="d" style="color: var(--text3)">投影读取，含 pages</div>
-      </div>
-      <div class="stat" :class="summary.changeset.count ? 'w' : 'g'">
-        <div class="v">{{ summary.changeset.count }}</div>
-        <div class="l">未提交改动</div>
-        <div class="d" :style="{ color: summary.changeset.count ? 'var(--warning)' : 'var(--success)' }">
-          {{ summary.changeset.count ? '待发布' : '工作区干净' }}
-        </div>
-      </div>
-      <div class="stat" :class="lint?.errors ? 'r' : 'g'">
-        <div class="v">{{ passRate !== null ? `${passRate}%` : '—' }}</div>
-        <div class="l">质检通过率</div>
-        <div class="d" :style="{ color: lint?.errors ? 'var(--error)' : lint ? 'var(--success)' : 'var(--text3)' }">
-          {{ lint ? `${lint.errors} error · ${lint.warnings} warn` : '尚未扫描' }}
-        </div>
-      </div>
-      <div class="stat">
-        <div class="v">{{ summary.media.count }}</div>
-        <div class="l">COS 图片</div>
-        <div class="d" style="color: var(--text3)">{{ summary.media.unused }} 个未被引用 · {{ formatBytes(summary.media.bytes) }}</div>
+      <div class="cms-page-actions">
+        <el-button :icon="Refresh" :loading="loading" :disabled="loading" @click="load">刷新</el-button>
+        <el-button type="primary" :icon="Plus" @click="router.push('/posts?new=1')">写新文章</el-button>
       </div>
     </div>
 
-    <div v-if="alerts.length" class="grid g2" style="margin-bottom: var(--s4)">
-      <div v-for="item in alerts" :key="item.key" class="alert" :class="item.tone" style="margin: 0">
-        <TriangleAlert v-if="item.tone === 'r' || item.tone === 'o'" :size="18" class="ico" />
-        <Link2 v-else :size="18" class="ico" />
-        <div style="min-width: 0">
-          <b>{{ item.title }}</b>
-          <div class="small" style="margin-top: 2px">&nbsp;{{ item.text }}</div>
-        </div>
-        <RouterLink :to="item.to" class="btn sm gho" style="margin-left: auto">{{ item.action }}</RouterLink>
-      </div>
-    </div>
+    <el-card v-if="loading && !summary" shadow="never">
+      <el-skeleton animated :rows="6" />
+      <div class="cms-small cms-muted cms-mt">加载概览…</div>
+    </el-card>
 
-    <div class="grid dash-grid">
-      <div>
-        <div class="card">
-          <div class="card-head">
-            <ShieldCheck :size="18" class="ico" /> 检查与待办
-            <span class="spacer" />
-            <RouterLink to="/lint" class="small link-btn">打开质检 <ArrowRight :size="13" style="vertical-align: -2px" /></RouterLink>
+    <template v-else>
+      <div v-if="summary" class="cms-grid cms-grid--4">
+        <el-card shadow="never" class="stat-card">
+          <div class="cms-stat-value">{{ summary.projection.postCount }}</div>
+          <div class="cms-stat-label">文章与页面</div>
+          <div class="cms-stat-note">投影读取，含 pages</div>
+        </el-card>
+        <el-card shadow="never" class="stat-card">
+          <div class="cms-stat-value">{{ summary.changeset.count }}</div>
+          <div class="cms-stat-label">未提交改动</div>
+          <div class="cms-stat-note" :class="summary.changeset.count ? 'tone-warning' : 'tone-success'">
+            {{ summary.changeset.count ? '待发布' : '工作区干净' }}
           </div>
-          <ul v-if="alerts.length" class="check-list">
-            <li v-for="item in alerts" :key="item.key">
-              <TriangleAlert v-if="item.tone === 'r'" :size="15" style="color: var(--error)" />
-              <TriangleAlert v-else :size="15" style="color: var(--warning)" />
-              <div style="min-width: 0">
-                <b>{{ item.title }}</b>
-                <div class="small muted">{{ item.text }}</div>
+        </el-card>
+        <el-card shadow="never" class="stat-card">
+          <div class="cms-stat-value">{{ passRate !== null ? `${passRate}%` : '—' }}</div>
+          <div class="cms-stat-label">质检通过率</div>
+          <div class="cms-stat-note" :class="lint?.errors ? 'tone-danger' : lint ? 'tone-success' : 'tone-muted'">
+            {{ lint ? `${lint.errors} error · ${lint.warnings} warn` : '尚未扫描' }}
+          </div>
+        </el-card>
+        <el-card shadow="never" class="stat-card">
+          <div class="cms-stat-value">{{ summary.media.count }}</div>
+          <div class="cms-stat-label">COS 图片</div>
+          <div class="cms-stat-note">{{ summary.media.unused }} 个未被引用 · {{ formatBytes(summary.media.bytes) }}</div>
+        </el-card>
+      </div>
+
+      <div v-if="alerts.length" class="cms-grid cms-grid--2 dash-alerts">
+        <el-alert
+          v-for="item in alerts"
+          :key="item.key"
+          :type="alertType[item.tone]"
+          :title="item.title"
+          :closable="false"
+          show-icon
+        >
+          <div class="dash-alert__body">
+            <span class="cms-small">{{ item.text }}</span>
+            <el-button link type="primary" size="small" @click="router.push(item.to)">{{ item.action }}</el-button>
+          </div>
+        </el-alert>
+      </div>
+
+      <div class="cms-grid dash-grid">
+        <div class="cms-stack">
+          <el-card shadow="never">
+            <template #header>
+              <div class="cms-card-header">
+                <el-icon><CircleCheck /></el-icon>
+                <span>检查与待办</span>
+                <span class="cms-grow" />
+                <el-button link type="primary" size="small" @click="router.push('/lint')">
+                  打开质检
+                  <el-icon class="el-icon--right"><ArrowRight /></el-icon>
+                </el-button>
               </div>
-              <RouterLink :to="item.to" class="btn xs gho" style="margin-left: auto">处理</RouterLink>
-            </li>
-          </ul>
-          <div v-else class="empty" style="padding: 28px 12px">
-            <CircleCheck :size="32" class="ico" style="color: var(--success)" />
-            <b>没有待处理告警</b>
-            <span>草稿集、部署状态与数据投影均处于正常状态。</span>
-          </div>
-        </div>
+            </template>
+            <ul v-if="alerts.length" class="todo-list">
+              <li v-for="item in alerts" :key="item.key">
+                <el-icon
+                  :size="16"
+                  :color="item.tone === 'r' ? 'var(--el-color-danger)' : 'var(--el-color-warning)'"
+                  class="todo-icon"
+                >
+                  <WarningFilled />
+                </el-icon>
+                <div class="cms-grow">
+                  <div class="todo-title">{{ item.title }}</div>
+                  <div class="cms-small cms-muted">{{ item.text }}</div>
+                </div>
+                <el-button link type="primary" size="small" @click="router.push(item.to)">处理</el-button>
+              </li>
+            </ul>
+            <el-empty
+              v-else
+              description="没有待处理告警 · 草稿集、部署状态与数据投影均处于正常状态。"
+              :image-size="72"
+            />
+          </el-card>
 
-        <div class="card">
-          <div class="card-head">
-            <Database :size="18" class="ico" /> 数据投影与仓库
-          </div>
-          <div v-if="summary" class="kv-list">
-            <div class="kv-row"><span>绑定仓库</span><b>{{ summary.repo?.repo || '—' }}</b></div>
-            <div class="kv-row"><span>目标分支</span><b>{{ summary.repo?.branch || '—' }}</b></div>
-            <div class="kv-row"><span>仓库 head</span><b class="mono">{{ summary.projection.state?.headCommit?.slice(0, 10) || '—' }}</b></div>
-            <div class="kv-row"><span>已索引 commit</span><b class="mono">{{ summary.projection.state?.indexedCommit?.slice(0, 10) || '—' }}</b></div>
-            <div class="kv-row">
-              <span>同步状态</span>
-              <b>
-                <span class="tag" :class="summary.projection.state?.status === 'ready' ? 'g' : 'o'">
+          <el-card shadow="never">
+            <template #header>
+              <div class="cms-card-header">
+                <el-icon><DataAnalysis /></el-icon>
+                <span>数据投影与仓库</span>
+              </div>
+            </template>
+            <el-descriptions v-if="summary" :column="1" border size="small" class="dash-desc">
+              <el-descriptions-item label="绑定仓库">{{ summary.repo?.repo || '—' }}</el-descriptions-item>
+              <el-descriptions-item label="目标分支">{{ summary.repo?.branch || '—' }}</el-descriptions-item>
+              <el-descriptions-item label="仓库 head">
+                <span class="cms-mono">{{ summary.projection.state?.headCommit?.slice(0, 10) || '—' }}</span>
+              </el-descriptions-item>
+              <el-descriptions-item label="已索引 commit">
+                <span class="cms-mono">{{ summary.projection.state?.indexedCommit?.slice(0, 10) || '—' }}</span>
+              </el-descriptions-item>
+              <el-descriptions-item label="同步状态">
+                <el-tag :type="summary.projection.state?.status === 'ready' ? 'success' : 'warning'" size="small">
                   {{ summary.projection.state?.status || '尚未建立' }}
-                </span>
-              </b>
+                </el-tag>
+              </el-descriptions-item>
+              <el-descriptions-item label="上次同步">
+                {{ relativeTime(summary.projection.state?.lastRunAt) }}
+              </el-descriptions-item>
+            </el-descriptions>
+            <div class="cms-muted cms-small cms-mt">
+              数据库不可用时文章列表会自动回落到 GitHub 仓库读取；草稿提交前的 SHA 复核保持不变。
             </div>
-            <div class="kv-row"><span>上次同步</span><b>{{ relativeTime(summary.projection.state?.lastRunAt) }}</b></div>
-          </div>
-          <div class="tip mt3">数据库不可用时文章列表会自动回落到 GitHub 仓库读取；草稿提交前的 SHA 复核保持不变。</div>
-        </div>
+          </el-card>
 
-        <div class="card">
-          <div class="card-head">
-            <PackageOpen :size="18" class="ico" /> 创建与发布
-            <span class="spacer" />
-            <span class="small muted">GitHub 唯一事实来源</span>
-          </div>
-          <div class="quick-links">
-            <RouterLink to="/posts?new=1" class="quick-link">
-              <span class="quick-icon"><FileText :size="18" /></span>
-              <span><b>写新文章</b><small>Markdown 正文 + frontmatter 表单</small></span>
-              <ArrowRight :size="15" />
-            </RouterLink>
-            <RouterLink to="/config" class="quick-link">
-              <span class="quick-icon"><SettingsIcon :size="18" /></span>
-              <span><b>编辑 Valaxy 配置</b><small>TS 类型诊断 + 提交后 webhook 回传</small></span>
-              <ArrowRight :size="15" />
-            </RouterLink>
-            <RouterLink to="/media" class="quick-link">
-              <span class="quick-icon"><Images :size="18" /></span>
-              <span><b>管理图片库</b><small>COS 直传、复制 MD 链接、引用保护</small></span>
-              <ArrowRight :size="15" />
-            </RouterLink>
-            <RouterLink to="/settings" class="quick-link">
-              <span class="quick-icon"><Database :size="18" /></span>
-              <span><b>检查系统连接</b><small>COS 三步测试、Webhook 与仓库绑定</small></span>
-              <ArrowRight :size="15" />
-            </RouterLink>
-          </div>
-        </div>
-      </div>
-
-      <div>
-        <div class="card">
-          <div class="card-head">
-            <Rocket :size="18" class="ico" /> 最近部署
-            <span class="spacer" />
-            <RouterLink to="/deploy" class="small link-btn">全部记录 <ArrowRight :size="13" style="vertical-align: -2px" /></RouterLink>
-          </div>
-          <div v-if="logsError" class="alert r" style="margin: 0">{{ logsError }}</div>
-          <div v-else-if="!logs.length" class="empty">暂无提交记录</div>
-          <div v-else class="timeline">
-            <div v-for="item in logs.slice(0, 5)" :key="item.id" class="timeline-item">
-              <div class="timeline-dot" :class="meta(item.status).dot" />
-              <div>
-                <div class="timeline-head">
-                  {{ meta(item.status).label }}
-                  <span class="tag" :class="meta(item.status).cls"><span class="pd" />{{ item.status }}</span>
-                </div>
-                <div class="timeline-msg">{{ item.message }}</div>
-                <div class="timeline-meta">
-                  <span class="mono">{{ item.shortSha }}</span>
-                  <span>{{ relativeTime(item.pushedAt) }}</span>
-                  <span>{{ item.fileCount }} 个文件</span>
-                  <RouterLink v-if="item.status === 'failed'" to="/deploy" class="btn xs dan">处理</RouterLink>
-                </div>
+          <el-card shadow="never">
+            <template #header>
+              <div class="cms-card-header">
+                <el-icon><FolderOpened /></el-icon>
+                <span>创建与发布</span>
+                <span class="cms-grow" />
+                <span class="cms-small cms-muted">GitHub 唯一事实来源</span>
               </div>
+            </template>
+            <div class="quick-links">
+              <RouterLink to="/posts?new=1" class="quick-link">
+                <span class="quick-icon"><el-icon><Document /></el-icon></span>
+                <span class="quick-link__body">
+                  <span class="quick-link__title">写新文章</span>
+                  <span class="quick-link__desc">Markdown 正文 + frontmatter 表单</span>
+                </span>
+                <el-icon class="quick-link__arrow"><ArrowRight /></el-icon>
+              </RouterLink>
+              <RouterLink to="/config" class="quick-link">
+                <span class="quick-icon"><el-icon><Setting /></el-icon></span>
+                <span class="quick-link__body">
+                  <span class="quick-link__title">编辑 Valaxy 配置</span>
+                  <span class="quick-link__desc">TS 类型诊断 + 提交后 webhook 回传</span>
+                </span>
+                <el-icon class="quick-link__arrow"><ArrowRight /></el-icon>
+              </RouterLink>
+              <RouterLink to="/media" class="quick-link">
+                <span class="quick-icon"><el-icon><Picture /></el-icon></span>
+                <span class="quick-link__body">
+                  <span class="quick-link__title">管理图片库</span>
+                  <span class="quick-link__desc">COS 直传、复制 MD 链接、引用保护</span>
+                </span>
+                <el-icon class="quick-link__arrow"><ArrowRight /></el-icon>
+              </RouterLink>
+              <RouterLink to="/settings" class="quick-link">
+                <span class="quick-icon"><el-icon><Monitor /></el-icon></span>
+                <span class="quick-link__body">
+                  <span class="quick-link__title">检查系统连接</span>
+                  <span class="quick-link__desc">COS 三步测试、Webhook 与仓库绑定</span>
+                </span>
+                <el-icon class="quick-link__arrow"><ArrowRight /></el-icon>
+              </RouterLink>
             </div>
-          </div>
+          </el-card>
         </div>
 
-        <div class="card">
-          <div class="card-head">
-            <Images :size="18" class="ico" /> 媒体使用
-          </div>
-          <div v-if="summary" class="kv-list">
-            <div class="kv-row"><span>对象数量</span><b>{{ summary.media.count }}</b></div>
-            <div class="kv-row"><span>占用存储</span><b>{{ formatBytes(summary.media.bytes) }}</b></div>
-            <div class="kv-row"><span>未被引用</span><b :style="{ color: summary.media.unused ? 'var(--warning)' : 'var(--success)' }">{{ summary.media.unused }}</b></div>
-            <div class="kv-row"><span>COS 配置</span><b>{{ summary.media.configured ? (summary.demo ? '演示模式' : '已配置') : '未配置' }}</b></div>
-          </div>
-          <div class="tip mt3">图片不入 Git；删除前会检查正文与 frontmatter cover 的引用。被引用的图片默认拒绝删除。</div>
-        </div>
+        <div class="cms-stack">
+          <el-card shadow="never">
+            <template #header>
+              <div class="cms-card-header">
+                <el-icon><Promotion /></el-icon>
+                <span>最近部署</span>
+                <span class="cms-grow" />
+                <el-button link type="primary" size="small" @click="router.push('/deploy')">
+                  全部记录
+                  <el-icon class="el-icon--right"><ArrowRight /></el-icon>
+                </el-button>
+              </div>
+            </template>
+            <el-alert v-if="logsError" :title="logsError" type="error" :closable="false" show-icon />
+            <el-empty v-else-if="!logs.length" description="暂无提交记录" :image-size="72" />
+            <el-table v-else :data="logs.slice(0, 5)" row-key="id" size="small" class="deploy-table">
+              <el-table-column label="状态" width="112">
+                <template #default="{ row }">
+                  <el-tag :type="meta(row.status).type" size="small" effect="light">{{ meta(row.status).label }}</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="提交" min-width="180">
+                <template #default="{ row }">
+                  <div class="deploy-msg">{{ row.message }}</div>
+                  <div class="cms-small cms-muted deploy-meta">
+                    <span class="cms-mono">{{ row.shortSha }}</span>
+                    <span>{{ relativeTime(row.pushedAt) }}</span>
+                    <span>{{ row.fileCount }} 个文件</span>
+                  </div>
+                </template>
+              </el-table-column>
+              <el-table-column label="操作" width="64" align="right">
+                <template #default="{ row }">
+                  <el-button v-if="row.status === 'failed'" link type="primary" size="small" @click="router.push('/deploy')">
+                    查看
+                  </el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+          </el-card>
 
-        <div v-if="logs.some((item) => ['queued', 'building', 'stale', 'unknown'].includes(item.status))" class="alert o" style="margin: 0">
-          <WifiOff :size="18" class="ico" />
-          <div>
-            <b>仍有提交未拿到终态部署结果</b>
-            <div class="small" style="margin-top: 2px">Webhook 没到时，后台不会把未知状态显示成成功。请到部署记录发送测试事件或查看 Makers 控制台。</div>
-          </div>
+          <el-card shadow="never">
+            <template #header>
+              <div class="cms-card-header">
+                <el-icon><Picture /></el-icon>
+                <span>媒体使用</span>
+              </div>
+            </template>
+            <el-descriptions v-if="summary" :column="1" border size="small" class="dash-desc">
+              <el-descriptions-item label="对象数量">{{ summary.media.count }}</el-descriptions-item>
+              <el-descriptions-item label="占用存储">{{ formatBytes(summary.media.bytes) }}</el-descriptions-item>
+              <el-descriptions-item label="未被引用">
+                <span :class="summary.media.unused ? 'tone-warning' : 'tone-success'">{{ summary.media.unused }}</span>
+              </el-descriptions-item>
+              <el-descriptions-item label="COS 配置">
+                {{ summary.media.configured ? (summary.demo ? '演示模式' : '已配置') : '未配置' }}
+              </el-descriptions-item>
+            </el-descriptions>
+            <div class="cms-muted cms-small cms-mt">
+              图片不入 Git；删除前会检查正文与 frontmatter cover 的引用。被引用的图片默认拒绝删除。
+            </div>
+          </el-card>
+
+          <el-alert
+            v-if="logs.some((item) => ['queued', 'building', 'stale', 'unknown'].includes(item.status))"
+            type="warning"
+            :closable="false"
+            show-icon
+            title="仍有提交未拿到终态部署结果"
+          >
+            <div class="cms-small">
+              Webhook 没到时，后台不会把未知状态显示成成功。请前往部署记录查看最新状态，或到 Makers 控制台核对（系统 Webhook 为只读）。
+            </div>
+          </el-alert>
         </div>
       </div>
-    </div>
-
-    <div v-if="loading && !summary" class="loading-block"><span class="spinner" /> 加载概览…</div>
+    </template>
   </div>
 </template>
 
@@ -314,6 +378,79 @@ onMounted(load)
 .dash-grid {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
   align-items: start;
+}
+
+.dash-alerts {
+  align-items: stretch;
+}
+
+.stat-card :deep(.el-card__body) {
+  padding: 16px 18px;
+}
+
+.tone-warning {
+  color: var(--el-color-warning);
+}
+
+.tone-success {
+  color: var(--el-color-success);
+}
+
+.tone-danger {
+  color: var(--el-color-danger);
+}
+
+.tone-muted {
+  color: var(--el-text-color-secondary);
+}
+
+.dash-alert__body {
+  display: flex;
+  align-items: center;
+  gap: 2px 10px;
+  flex-wrap: wrap;
+}
+
+.todo-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.todo-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.todo-list li:first-child {
+  padding-top: 0;
+}
+
+.todo-list li:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.todo-icon {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.todo-title {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--el-text-color-primary);
+}
+
+.dash-desc :deep(.el-descriptions__label) {
+  width: 108px;
+  white-space: nowrap;
 }
 
 .quick-links {
@@ -325,20 +462,21 @@ onMounted(load)
 .quick-link {
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 11px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  transition: 0.15s;
-  color: var(--text2);
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  color: var(--el-text-color-regular);
+  text-decoration: none;
+  transition: border-color 0.15s, background-color 0.15s;
 }
 
 .quick-link:hover {
-  border-color: var(--theme);
-  background: var(--theme-light);
+  border-color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
 }
 
-.quick-link > span:nth-child(2) {
+.quick-link__body {
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -346,36 +484,58 @@ onMounted(load)
   min-width: 0;
 }
 
-.quick-link b {
-  color: var(--text);
+.quick-link__title {
+  font-size: 13px;
   font-weight: 500;
-  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--el-text-color-primary);
 }
 
-.quick-link small {
-  font-size: 11px;
-  color: var(--text3);
+.quick-link__desc {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--el-text-color-secondary);
 }
 
 .quick-icon {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   border-radius: 8px;
-  background: var(--bg);
-  color: var(--theme);
-  display: flex;
+  flex-shrink: 0;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0;
+  font-size: 17px;
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
 }
 
-.spinning {
-  animation: spin 0.8s linear infinite;
+.quick-link__arrow {
+  flex-shrink: 0;
+  font-size: 14px;
+  color: var(--el-text-color-placeholder);
+}
+
+.deploy-table :deep(.cell) {
+  line-height: 1.5;
+}
+
+.deploy-msg {
+  color: var(--el-text-color-primary);
+  overflow-wrap: anywhere;
+}
+
+.deploy-meta {
+  display: flex;
+  align-items: center;
+  gap: 2px 8px;
+  flex-wrap: wrap;
+  margin-top: 2px;
 }
 
 @media (max-width: 1000px) {
   .dash-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

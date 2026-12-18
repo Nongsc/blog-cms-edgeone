@@ -1,9 +1,7 @@
 import crypto from 'node:crypto'
 import { env, isDemo } from '../env.js'
 import { HttpError, getOrigin } from '../http.js'
-import { hmacSha256Hex, safeEqual, sha256Hex } from '../crypto.js'
-import { getRepoForRequest } from './context.js'
-import { syncProjection } from './projection.js'
+import { safeEqual, sha256Hex } from '../crypto.js'
 import { listMakersDeployments, resolveMakersDeployment } from './makers.js'
 import { getWebhookSettings, webhookConfigView } from './webhook-config.js'
 
@@ -160,7 +158,7 @@ export async function processWebhookEvent(req, rawBody, payload, config) {
     return {
       accepted: true,
       ignored: true,
-      reason: 'Webhook projectId 与 MAKERS_PROJECT_ID 不匹配，已忽略',
+      reason: 'Webhook projectId 与系统设置中的 Makers 项目 ID 不匹配，已忽略',
       eventId: parsed.eventId,
       projectId: parsed.projectId,
     }
@@ -219,7 +217,7 @@ export async function authenticateWebhook(req, config) {
   const rawBody = typeof req.rawBody === 'string' ? req.rawBody : Buffer.isBuffer(req.rawBody) ? req.rawBody.toString('utf8') : JSON.stringify(req.body || {})
   const settings = config || await getWebhookSettings(req.ctx?.store)
   const secret = settings.webhookSecret || ''
-  if (!secret) throw new HttpError(503, 'WEBHOOK_SECRET_MISSING', 'Webhook 验签密钥尚未配置，请在后台“部署记录 → 配置 Webhook”中保存')
+  if (!secret) throw new HttpError(503, 'WEBHOOK_SECRET_MISSING', 'Webhook 验签密钥尚未配置，请在“系统设置 → Webhook”中保存')
   const hmac = verifyHmac(req, rawBody, secret)
   if (hmac.ok) return { method: hmac.method, rawBody }
   if (verifyBearer(req, secret)) return { method: 'Bearer token', rawBody }
@@ -254,7 +252,6 @@ export function pushLogView(row) {
     deploymentId: row.deployment_id,
     deployEventAt: row.deploy_event_at,
     note: row.deploy_note,
-    reverted: Boolean(row.reverted),
     stale: status === 'stale',
   }
 }
@@ -439,61 +436,13 @@ export async function deploySummary(req) {
   }
 }
 
-export async function revertDeployment(req, sha) {
-  const store = req.ctx.store
-  if (!store) throw new HttpError(503, 'STORE_UNAVAILABLE', '数据存储不可用')
-  const row = await store.getPushLog(sha)
-  if (!row) throw new HttpError(404, 'PUSH_NOT_FOUND', '未找到对应的提交记录')
-  if (row.reverted) throw new HttpError(409, 'ALREADY_REVERTED', '该提交已经回滚过')
-  if (row.deploy_status !== 'failed') {
-    throw new HttpError(409, 'REVERT_NOT_ALLOWED', '仅失败部署支持一键回滚')
-  }
-  const repo = await getRepoForRequest(req)
-  let revertResult
-  try {
-    revertResult = await repo.revertCommit(sha)
-  } catch (error) {
-    if (error.status === 409) throw error
-    throw error
-  }
-  let warning = null
-  try {
-    await store.markReverted(sha)
-    await store.addPushLog({
-      commit_sha: revertResult.sha,
-      message: `revert: 回滚 ${String(sha).slice(0, 7)}（${String(row.message || '').slice(0, 80)}）`,
-      files: revertResult.files,
-      deploy_status: 'queued',
-      deployment_id: null,
-      deploy_event_at: null,
-      deploy_note: `本提交用于回滚 ${sha}`,
-      reverted: false,
-    })
-  } catch (error) {
-    warning = `revert commit 已推送（${revertResult.sha.slice(0, 7)}），但提交记录写入失败：${error.message}`
-  }
-  try {
-    await syncProjection(req, { store, repo, force: false, source: 'revert' })
-  } catch (error) {
-    warning = [warning, `投影同步失败：${error.message}`].filter(Boolean).join('；')
-  }
-  await store.addAudit(req.account?.username || 'owner', 'deploy.revert', sha, { revertSha: revertResult.sha })
-  return {
-    reverted: true,
-    sourceSha: sha,
-    commitSha: revertResult.sha,
-    message: revertResult.message,
-    warning,
-  }
-}
-
 export async function getWebhookInfo(req) {
   const origin = getOrigin(req)
   const settings = await getWebhookSettings(req.ctx?.store)
   return {
     path: '/api/webhook/makers',
     url: `${origin}/api/webhook/makers`,
-    urlWithTokenHint: `${origin}/api/webhook/makers?token=<WEBHOOK_SECRET>`,
+    urlWithTokenHint: `${origin}/api/webhook/makers?token=<验签密钥>`,
     events: ['deployment.created', 'deployment.succeeded', 'deployment.failed'],
     ...webhookConfigView(settings),
     signatureSupported: true,
@@ -504,87 +453,7 @@ export async function getWebhookInfo(req) {
     dependency:
       'EdgeOne Makers 的 deployment Webhook 不带 commit SHA。未配置 Makers API Token 时后台无法反查提交，部署状态会保持未知（不会误报成功）。打开部署记录时会自动向 Makers API 校准。',
     demo: isDemo(),
+    readOnly: true,
+    management: 'Webhook 订阅、密钥令牌与投递由 EdgeOne Makers 控制台管理；本系统只接收回调并展示状态，不提供配置、测试或同步操作。',
   }
-}
-
-export async function sendTestWebhookEvent(req, { eventType = 'deployment.created' } = {}) {
-  const expected = {
-    'deployment.created': 'building',
-    'deployment.succeeded': 'succeeded',
-    'deployment.failed': 'failed',
-  }[eventType]
-  if (!expected) throw new HttpError(422, 'EVENT_TYPE_INVALID', 'eventType 必须是 deployment.created / succeeded / failed')
-  const settings = await getWebhookSettings(req.ctx?.store)
-  let makersApiReachable = null
-  let makersApiError = null
-  if (settings.makersProjectId && settings.makersApiToken) {
-    try {
-      await listMakersDeployments({ projectId: settings.makersProjectId, config: settings, limit: 1 })
-      makersApiReachable = true
-    } catch (error) {
-      makersApiReachable = false
-      makersApiError = error?.message || String(error)
-    }
-  }
-  // 配置自检只做纯计算和可选的只读 API 查询，不写 push_log / webhook_event，
-  // 避免像旧实现那样把真实部署错误地改成 building。
-  return {
-    test: true,
-    simulated: true,
-    applied: false,
-    eventType,
-    status: expected,
-    webhookSecretConfigured: Boolean(settings.webhookSecret),
-    makersApiLookupConfigured: Boolean(settings.makersApiToken),
-    makersProjectId: settings.makersProjectId || '',
-    makersApiRegion: settings.makersApiRegion || '',
-    makersApiReachable,
-    makersApiError,
-    reason: '自检只验证事件映射与 Makers API 连通性，不会修改任何真实部署记录',
-  }
-}
-
-export async function triggerDeploymentHook(req) {
-  const store = req.ctx.store
-  if (!store) throw new HttpError(503, 'STORE_UNAVAILABLE', '数据存储不可用')
-  const setting = await store.getSetting('deploy')
-  if (!setting?.secret) throw new HttpError(412, 'DEPLOY_HOOK_NOT_CONFIGURED', '未配置部署钩子 URL')
-  const { decryptSecret } = await import('../crypto.js')
-  const hookUrl = decryptSecret(setting.secret)
-  if (!/^https?:\/\//i.test(hookUrl)) throw new HttpError(422, 'DEPLOY_HOOK_INVALID', '部署钩子 URL 格式不合法')
-  try {
-    const response = await fetch(hookUrl, { method: 'POST', signal: AbortSignal.timeout(10000) })
-    await store.addAudit(req.account?.username || 'owner', 'deploy.trigger', setting.value?.name || 'deploy-hook', { status: response.status })
-    if (!response.ok) throw new HttpError(502, 'DEPLOY_TRIGGER_FAILED', `部署钩子返回 HTTP ${response.status}`)
-    return { triggered: true, status: response.status }
-  } catch (error) {
-    if (error instanceof HttpError) throw error
-    throw new HttpError(502, 'DEPLOY_TRIGGER_FAILED', `触发部署失败：${error.message}`)
-  }
-}
-
-export async function getDeployHookSetting(store) {
-  try {
-    const setting = await store.getSetting('deploy')
-    return { configured: Boolean(setting?.secret), name: setting?.value?.name || 'Makers 部署钩子' }
-  } catch {
-    return { configured: false, name: 'Makers 部署钩子' }
-  }
-}
-
-export async function saveDeployHook(store, { url, name }) {
-  const existing = await store.getSetting('deploy').catch(() => null)
-  const { encryptSecret } = await import('../crypto.js')
-  let secret = existing?.secret || null
-  if (url !== undefined && url !== '') {
-    if (!/^https?:\/\//i.test(String(url))) throw new HttpError(422, 'DEPLOY_HOOK_INVALID', '部署钩子 URL 必须以 http(s) 开头')
-    secret = encryptSecret(String(url))
-  }
-  if (url === null) secret = null
-  await store.putSetting('deploy', { name: name || existing?.value?.name || 'Makers 部署钩子' }, secret)
-  return { configured: Boolean(secret) }
-}
-
-export function webhookSignatureExample(secret, rawBody) {
-  return hmacSha256Hex(secret, rawBody)
 }

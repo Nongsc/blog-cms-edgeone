@@ -19,7 +19,9 @@ export const DEFAULT_SCHEMA = {
     categories: { label: '分类', type: 'string[]', hint: '受控词表，支持“技术/前端”层级写法' },
     tags: { label: '标签', type: 'string[]', hint: '每项须命中受控词表' },
     description: { label: '摘要', type: 'string', max: 160, hint: '建议 70–160 字符' },
-    cover: { label: '封面', type: 'object', hint: '{ src, width, height, alt }' },
+    // Valaxy 1.0 的 cover 必须是单个图片 URL 字符串。写对象会让构建在
+    // resolveSiteUrl() 里抛 TypeError: path.replace is not a function。
+    cover: { label: '封面', type: 'string', hint: '单个图片 URL（字符串）；不要写成对象' },
     draft: { label: '草稿', type: 'boolean' },
     pin: { label: '置顶', type: 'boolean' },
     comment: { label: '评论', type: 'boolean' },
@@ -57,7 +59,8 @@ function normalizeField(name, raw) {
   if (typeof raw === 'string') definition = { type: raw }
   else if (raw && typeof raw === 'object') definition = { ...raw }
   else definition = { type: 'string' }
-  const type = String(definition.type || 'string')
+  // cover 是 Valaxy 的保留字段：无论旧契约怎么写，CMS 都按“单个图片 URL 字符串”处理。
+  const type = name === 'cover' ? 'string' : String(definition.type || 'string')
   if (!VALID_TYPES.has(type)) {
     throw new HttpError(422, 'SCHEMA_INVALID_TYPE', `字段 ${name} 使用了未知类型 ${type}`)
   }
@@ -71,7 +74,7 @@ function normalizeField(name, raw) {
     pattern: definition.pattern ? String(definition.pattern) : undefined,
     values: Array.isArray(definition.values) ? definition.values.map(String) : undefined,
     default: definition.default,
-    hint: definition.hint ? String(definition.hint) : undefined,
+    hint: name === 'cover' ? '单个图片 URL（字符串）；不要写成对象' : definition.hint ? String(definition.hint) : undefined,
     builtin: BUILTIN_FIELDS.has(name),
   }
 }
@@ -152,6 +155,29 @@ export function asStringList(value) {
   return []
 }
 
+/**
+ * Valaxy 1.0 的 cover 是单个图片 URL 字符串。
+ * 旧版 CMS 曾把 cover 写成 { src, width, height, alt } 对象；读取/保存时统一取 src，
+ * 避免旧对象在下次保存时被写回（Valaxy 构建会在 resolveSiteUrl() 调用 path.replace 时报错）。
+ */
+export function coverToUrl(value) {
+  if (typeof value === 'string') return value.trim()
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    const src = value.src ?? value.url ?? value.image
+    if (typeof src === 'string') return src.trim()
+  }
+  return ''
+}
+
+/** 返回把 legacy cover 对象转换为 URL 字符串后的新 frontmatter；其它字段原样保留。 */
+export function normalizeFrontmatterCover(frontmatter) {
+  if (!frontmatter || typeof frontmatter !== 'object' || Array.isArray(frontmatter)) return frontmatter
+  if (!Object.prototype.hasOwnProperty.call(frontmatter, 'cover')) return frontmatter
+  const value = frontmatter.cover
+  if (value === null || value === undefined || typeof value === 'string') return frontmatter
+  return { ...frontmatter, cover: coverToUrl(value) || null }
+}
+
 export function validateDateString(value) {
   if (value instanceof Date) return !Number.isNaN(value.getTime())
   if (typeof value !== 'string') return false
@@ -184,6 +210,15 @@ export function validateFrontmatter(data, contract) {
   const warnings = []
   const value = data && typeof data === 'object' && !Array.isArray(data) ? data : {}
 
+  // cover 必须是单个图片 URL 字符串：对象写法会让 Valaxy 1.0 构建失败，直接阻断保存/提交。
+  if (value.cover !== undefined && value.cover !== null && typeof value.cover !== 'string') {
+    errors.push({
+      field: 'cover',
+      code: 'COVER_MUST_BE_URL_STRING',
+      message: '封面 cover 必须是单个图片 URL 字符串（Valaxy 1.0 要求），不能是对象',
+    })
+  }
+
   for (const selected of Object.keys(value)) {
     if (!isKnownField(contract, selected)) {
       warnings.push({
@@ -205,7 +240,10 @@ export function validateFrontmatter(data, contract) {
 
     if (field.type === 'string' || field.type === 'text') {
       if (typeof current !== 'string') {
-        errors.push({ field: field.name, code: 'TYPE', message: `${field.label}必须是字符串` })
+        // cover 的对象写法已在上方给出专门错误码，避免重复报错。
+        if (field.name !== 'cover') {
+          errors.push({ field: field.name, code: 'TYPE', message: `${field.label}必须是字符串` })
+        }
         continue
       }
       if (field.min !== undefined && current.length < Number(field.min)) {

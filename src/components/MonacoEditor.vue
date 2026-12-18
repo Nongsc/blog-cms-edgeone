@@ -189,7 +189,7 @@ defineExpose({ focus, insertText, revealLine, getValue })
   <div class="monaco-shell">
     <textarea
       v-if="compact"
-      class="monaco-fallback mono"
+      class="monaco-fallback"
       :value="modelValue"
       :readonly="readonly"
       :style="heightStyle"
@@ -203,7 +203,7 @@ defineExpose({ focus, insertText, revealLine, getValue })
 <style scoped>
 .monaco-shell {
   width: 100%;
-  border-radius: var(--r-md);
+  border-radius: 8px;
   overflow: hidden;
   background: #1e1e1e;
 }
@@ -221,6 +221,7 @@ defineExpose({ focus, insertText, revealLine, getValue })
   background: #1e1e1e;
   color: #d4d4d4;
   padding: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   font-size: 12.5px;
   line-height: 1.6;
 }

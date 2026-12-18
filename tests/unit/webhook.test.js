@@ -7,6 +7,7 @@ import {
   processWebhookEvent,
 } from '../../server/services/deploy.js'
 import { resolveMakersDeployment } from '../../server/services/makers.js'
+import { getWebhookSettings } from '../../server/services/webhook-config.js'
 
 const edgeonePayload = {
   eventType: 'deployment.succeeded',
@@ -20,6 +21,16 @@ const edgeonePayload = {
 }
 const edgeoneRaw = JSON.stringify(edgeonePayload)
 
+// Webhook 配置来自系统设置（加密入库），测试里显式传入配置对象，不依赖环境变量。
+const webhookConfig = {
+  webhookSecret: 'unit-webhook-secret',
+  makersApiToken: '',
+  makersProjectId: '',
+  makersApiRegion: '',
+  source: 'database',
+  stored: true,
+}
+
 function fakeRequest({ headers = {}, query = {}, rawBody = edgeoneRaw } = {}) {
   return {
     rawBody,
@@ -31,15 +42,7 @@ function fakeRequest({ headers = {}, query = {}, rawBody = edgeoneRaw } = {}) {
   }
 }
 
-function setWebhookEnv() {
-  process.env.WEBHOOK_SECRET = 'unit-webhook-secret'
-  delete process.env.MAKERS_API_TOKEN
-  delete process.env.MAKERS_PROJECT_ID
-  delete process.env.CRON_SECRET
-}
-
 test('解析 EdgeOne deployment Webhook：无 commitSha 时生成稳定去重键', () => {
-  setWebhookEnv()
   const parsed = extractWebhookEvent(edgeonePayload, edgeoneRaw)
   assert.equal(parsed.eventType, 'deployment.succeeded')
   assert.equal(parsed.projectId, 'project-456')
@@ -52,7 +55,6 @@ test('解析 EdgeOne deployment Webhook：无 commitSha 时生成稳定去重键
 })
 
 test('兼容带 commit SHA 与 event_id 的 GitHub 风格载荷', () => {
-  setWebhookEnv()
   const payload = {
     id: 'delivery-1',
     event: 'deployment.created',
@@ -67,30 +69,53 @@ test('兼容带 commit SHA 与 event_id 的 GitHub 风格载荷', () => {
 })
 
 test('EdgeOne Webhook 的 Bearer 令牌通过认证', async () => {
-  setWebhookEnv()
-  const result = await authenticateWebhook(fakeRequest({ headers: { authorization: 'Bearer unit-webhook-secret' } }))
+  const result = await authenticateWebhook(
+    fakeRequest({ headers: { authorization: 'Bearer unit-webhook-secret' } }),
+    webhookConfig,
+  )
   assert.equal(result.method, 'Bearer token')
 })
 
 test('Bearer 错误、HMAC 错误、URL token 兜底与无凭证的认证行为', async () => {
-  setWebhookEnv()
   await assert.rejects(
-    authenticateWebhook(fakeRequest({ headers: { authorization: 'Bearer wrong' } })),
+    authenticateWebhook(fakeRequest({ headers: { authorization: 'Bearer wrong' } }), webhookConfig),
     (error) => error.status === 401,
   )
   const validHmac = await authenticateWebhook(
     fakeRequest({ headers: { 'x-makers-signature': hmacSha256Hex('unit-webhook-secret', edgeoneRaw) } }),
+    webhookConfig,
   )
   assert.match(validHmac.method, /HMAC-SHA256/)
   const validToken = await authenticateWebhook(
     fakeRequest({ query: { token: sha256Hex('unit-webhook-secret').slice(0, 32) } }),
+    webhookConfig,
   )
   assert.equal(validToken.method, 'URL token')
-  await assert.rejects(authenticateWebhook(fakeRequest()), (error) => error.status === 401)
+  await assert.rejects(authenticateWebhook(fakeRequest(), webhookConfig), (error) => error.status === 401)
+})
+
+test('Webhook 验签密钥只来自系统设置：环境变量中的同名值不再生效', async () => {
+  const previous = process.env.WEBHOOK_SECRET
+  process.env.WEBHOOK_SECRET = 'env-webhook-secret-should-be-ignored'
+  try {
+    const emptyStore = { async getSetting() { return null } }
+    const settings = await getWebhookSettings(emptyStore)
+    assert.equal(settings.webhookSecret, '')
+    assert.equal(settings.stored, false)
+    await assert.rejects(
+      authenticateWebhook(
+        fakeRequest({ headers: { authorization: 'Bearer env-webhook-secret-should-be-ignored' } }),
+        settings,
+      ),
+      (error) => error.status === 503 && error.code === 'WEBHOOK_SECRET_MISSING',
+    )
+  } finally {
+    if (previous === undefined) delete process.env.WEBHOOK_SECRET
+    else process.env.WEBHOOK_SECRET = previous
+  }
 })
 
 test('没有 commit 映射时记录事件但绝不猜测为成功', async () => {
-  setWebhookEnv()
   let received = null
   const store = {
     async getPushLogByDeploymentId(deploymentId) {
@@ -112,7 +137,6 @@ test('没有 commit 映射时记录事件但绝不猜测为成功', async () => 
 })
 
 test('已有 deploymentId 映射时优先复用，不重复依赖外部 API', async () => {
-  setWebhookEnv()
   let received = null
   const store = {
     async getPushLogByDeploymentId() {
@@ -130,9 +154,6 @@ test('已有 deploymentId 映射时优先复用，不重复依赖外部 API', as
 })
 
 test('配置 Makers API Token 时用 deployments.get 反查 RepoCommitHash', async () => {
-  setWebhookEnv()
-  process.env.MAKERS_API_TOKEN = 'unit-makers-token'
-  process.env.MAKERS_API_REGION = 'china'
   const originalFetch = globalThis.fetch
   let requestedAction = null
   globalThis.fetch = async (_url, options) => {
@@ -158,14 +179,36 @@ test('配置 Makers API Token 时用 deployments.get 反查 RepoCommitHash', asy
     )
   }
   try {
-    const deployment = await resolveMakersDeployment({ projectId: 'project-456', deploymentId: 'deploy-789' })
+    const deployment = await resolveMakersDeployment({
+      projectId: 'project-456',
+      deploymentId: 'deploy-789',
+      config: { makersApiToken: 'unit-makers-token', makersApiRegion: 'china' },
+    })
     assert.equal(requestedAction, 'DescribePagesDeployments')
     assert.equal(deployment.commitSha, 'c'.repeat(40))
     assert.equal(deployment.branch, 'main')
     assert.equal(deployment.status, 'Success')
   } finally {
     globalThis.fetch = originalFetch
-    delete process.env.MAKERS_API_TOKEN
-    delete process.env.MAKERS_API_REGION
+  }
+})
+
+test('Makers API Token 不再从环境变量回落', async () => {
+  const previousToken = process.env.MAKERS_API_TOKEN
+  const previousRegion = process.env.MAKERS_API_REGION
+  process.env.MAKERS_API_TOKEN = 'env-makers-token-should-be-ignored'
+  process.env.MAKERS_API_REGION = 'china'
+  try {
+    const deployment = await resolveMakersDeployment({
+      projectId: 'project-456',
+      deploymentId: 'deploy-789',
+      config: {},
+    })
+    assert.equal(deployment, null)
+  } finally {
+    if (previousToken === undefined) delete process.env.MAKERS_API_TOKEN
+    else process.env.MAKERS_API_TOKEN = previousToken
+    if (previousRegion === undefined) delete process.env.MAKERS_API_REGION
+    else process.env.MAKERS_API_REGION = previousRegion
   }
 })

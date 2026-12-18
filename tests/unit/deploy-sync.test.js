@@ -1,18 +1,25 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mapMakersDeploymentStatus, sendTestWebhookEvent, syncDeployments } from '../../server/services/deploy.js'
+import { mapMakersDeploymentStatus, syncDeployments } from '../../server/services/deploy.js'
+import { encryptSecret } from '../../server/crypto.js'
+import { WEBHOOK_SETTING_KEY } from '../../server/services/webhook-config.js'
+import { createDeployRouter } from '../../server/routes/deploy.js'
+import { createSettingsRouter } from '../../server/routes/settings.js'
 
 const commitA = 'a'.repeat(40)
 const commitB = 'b'.repeat(40)
 const commitC = 'c'.repeat(40)
-const envKeys = ['WEBHOOK_SECRET', 'MAKERS_API_TOKEN', 'MAKERS_API_REGION', 'MAKERS_PROJECT_ID', 'DEMO_MODE']
-function snapshotEnv() {
-  return Object.fromEntries(envKeys.map((key) => [key, process.env[key]]))
-}
-function restoreEnv(previous) {
-  for (const key of envKeys) {
-    if (previous[key] === undefined) delete process.env[key]
-    else process.env[key] = previous[key]
+
+function webhookStore() {
+  // 模拟系统设置：Webhook 配置加密存在 system_config（key = 'webhook'）。
+  const setting = {
+    value: { version: 1, makersProjectId: 'project-456', makersApiRegion: 'china' },
+    secret: encryptSecret(JSON.stringify({ webhookSecret: 'unit-webhook-secret', makersApiToken: 'unit-makers-token' })),
+  }
+  return {
+    async getSetting(key) {
+      return key === WEBHOOK_SETTING_KEY ? setting : null
+    },
   }
 }
 
@@ -27,13 +34,11 @@ test('Makers 部署状态映射覆盖成功、失败、失效、超时与进行�
 })
 
 test('未收到 Webhook 时按 Makers API 校准 queued/building，且不改终态记录', async () => {
-  const previous = snapshotEnv()
+  const previousMasterKey = process.env.MASTER_KEY
+  const previousDemo = process.env.DEMO_MODE
   const originalFetch = globalThis.fetch
   try {
-    process.env.WEBHOOK_SECRET = 'unit-webhook-secret'
-    process.env.MAKERS_API_TOKEN = 'unit-makers-token'
-    process.env.MAKERS_API_REGION = 'china'
-    process.env.MAKERS_PROJECT_ID = 'project-456'
+    process.env.MASTER_KEY = Buffer.alloc(32, 9).toString('base64')
     delete process.env.DEMO_MODE
     globalThis.fetch = async () => new Response(JSON.stringify({
       Code: 0,
@@ -48,6 +53,7 @@ test('未收到 Webhook 时按 Makers API 校准 queued/building，且不改终�
     }), { status: 200, headers: { 'content-type': 'application/json' } })
     const applied = []
     const store = {
+      ...webhookStore(),
       async listPushLogs() {
         return [
           { commit_sha: commitB, deploy_status: 'queued', deployment_id: null },
@@ -78,28 +84,46 @@ test('未收到 Webhook 时按 Makers API 校准 queued/building，且不改终�
     assert.ok(!applied.some((item) => item.sha === commitC), 'terminal rows must not be rewritten')
   } finally {
     globalThis.fetch = originalFetch
-    restoreEnv(previous)
+    if (previousMasterKey === undefined) delete process.env.MASTER_KEY
+    else process.env.MASTER_KEY = previousMasterKey
+    if (previousDemo === undefined) delete process.env.DEMO_MODE
+    else process.env.DEMO_MODE = previousDemo
   }
 })
 
-test('自检 Webhook 只做映射和只读检查，绝不写真实部署记录', async () => {
-  const previous = snapshotEnv()
-  try {
-    process.env.WEBHOOK_SECRET = 'unit-webhook-secret'
-    delete process.env.MAKERS_API_TOKEN
-    delete process.env.MAKERS_PROJECT_ID
-    const store = {
-      async applyWebhook() {
-        throw new Error('selftest must not mutate push_log')
-      },
-    }
-    const result = await sendTestWebhookEvent({ ctx: { store } }, { eventType: 'deployment.succeeded' })
-    assert.equal(result.simulated, true)
-    assert.equal(result.applied, false)
-    assert.equal(result.status, 'succeeded')
-    assert.equal(result.webhookSecretConfigured, true)
-    assert.match(result.reason, /不会修改任何真实部署记录/)
-  } finally {
-    restoreEnv(previous)
+test('系统内 Webhook 只读：部署路由不暴露配置/自检/同步写接口，配置入口只在系统设置', () => {
+  const routes = (router) => router.stack
+    .filter((layer) => layer.route)
+    .map((layer) => ({ path: layer.route.path, methods: Object.keys(layer.route.methods) }))
+  const deployRoutes = routes(createDeployRouter())
+  const forbidden = [
+    ['/deploy/webhook/config', ['put']],
+    ['/deploy/webhook/selftest', ['post']],
+    ['/deploy/sync', ['post']],
+    // 部署由 Makers 控制：系统不提供回滚，也不主动触发部署。
+    ['/deploy/:sha/revert', ['post']],
+    ['/deploy/trigger', ['post']],
+  ]
+  for (const [path, methods] of forbidden) {
+    const found = deployRoutes.find((route) => route.path === path)
+    assert.equal(found, undefined, `${path} 不应再暴露`)
+    assert.ok(methods.length > 0)
   }
+  assert.ok(deployRoutes.some((route) => route.path === '/deploy/info' && route.methods.includes('get')), '仍可只读查看 Webhook 状态')
+
+  const settingsRoutes = routes(createSettingsRouter())
+  assert.ok(settingsRoutes.some((route) => route.path === '/settings/webhook' && route.methods.includes('get')))
+  assert.ok(settingsRoutes.some((route) => route.path === '/settings/webhook' && route.methods.includes('put')))
+})
+
+test('部署由 Makers 控制：服务与网关不再导出回滚/触发部署能力', async () => {
+  const deployService = await import('../../server/services/deploy.js')
+  assert.equal(deployService.revertDeployment, undefined)
+  assert.equal(deployService.triggerDeploymentHook, undefined)
+  assert.equal(deployService.saveDeployHook, undefined)
+  const { GitHubRepo } = await import('../../server/git/github.js')
+  const { DemoRepo } = await import('../../server/git/demo.js')
+  assert.equal(GitHubRepo.prototype.revertCommit, undefined)
+  assert.equal(DemoRepo.prototype.revertCommit, undefined)
+  assert.equal(GitHubRepo.prototype.getCommit, undefined)
 })

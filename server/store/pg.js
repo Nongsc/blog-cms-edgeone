@@ -203,10 +203,6 @@ export class PgStore {
     return Array.isArray(data) ? data[0] : data
   }
 
-  async markReverted(sha) {
-    return unwrap(this.db.from('push_log').update({ reverted: true }).eq('commit_sha', sha).select('*').single())
-  }
-
   async getWebhookEvent(eventId) {
     return unwrap(this.db.from('webhook_event').select('*').eq('event_id', eventId).maybeSingle())
   }

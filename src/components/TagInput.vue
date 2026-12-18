@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { X } from 'lucide-vue-next'
+import { nextTick, onBeforeUnmount, ref } from 'vue'
 
 const props = withDefaults(
   defineProps<{
@@ -15,14 +14,23 @@ const props = withDefaults(
 )
 const emit = defineEmits<{ 'update:modelValue': [value: string[]] }>()
 const input = ref('')
-const listId = `tag-suggestions-${Math.random().toString(36).slice(2)}`
+const autocompleteRef = ref<any>(null)
+let blurTimer: number | undefined
+
+function cancelBlurTimer() {
+  if (blurTimer !== undefined) {
+    window.clearTimeout(blurTimer)
+    blurTimer = undefined
+  }
+}
 
 function add(raw: string) {
   if (props.disabled) return
-  const value = raw.trim().replace(/,$/, '')
+  const value = String(raw ?? '').trim().replace(/,$/, '')
   if (!value) return
   if (!props.modelValue.includes(value)) emit('update:modelValue', [...props.modelValue, value])
   input.value = ''
+  cancelBlurTimer()
 }
 
 function remove(index: number) {
@@ -32,8 +40,13 @@ function remove(index: number) {
   )
 }
 
+/**
+ * Enter 交给 el-autocomplete 处理：命中高亮建议时选中建议，否则通过
+ * select-when-unmatched 触发 select 事件后添加原始输入；逗号与空输入退格在这里处理。
+ */
 function onKeydown(event: KeyboardEvent) {
-  if (event.key === 'Enter' || event.key === ',') {
+  if (event.isComposing) return
+  if (event.key === ',') {
     event.preventDefault()
     add(input.value)
   } else if (event.key === 'Backspace' && !input.value && props.modelValue.length) {
@@ -41,35 +54,63 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 
+function onSelect(item: any) {
+  add(String(item?.value ?? ''))
+  nextTick(() => autocompleteRef.value?.close?.())
+}
+
+function onBlur() {
+  cancelBlurTimer()
+  if (!input.value) return
+  // 点击建议项时 blur 先于 select 触发，延迟后再回退添加原始输入。
+  blurTimer = window.setTimeout(() => {
+    blurTimer = undefined
+    if (input.value) add(input.value)
+  }, 150)
+}
+
+function querySuggestions(query: string, callback: (items: Array<{ value: string }>) => void) {
+  const keyword = String(query || '').trim().toLowerCase()
+  const items = props.suggestions
+    .filter((item) => !props.modelValue.includes(item))
+    .filter((item) => !keyword || item.toLowerCase().includes(keyword))
+    .map((value) => ({ value }))
+  callback(items)
+}
+
 function isInvalid(value: string) {
   return props.invalidValues.includes(value)
 }
+
+onBeforeUnmount(cancelBlurTimer)
 </script>
 
 <template>
   <div class="tag-input" :class="{ compact }">
-    <span
+    <el-tag
       v-for="(tag, index) in modelValue"
       :key="`${tag}-${index}`"
-      class="tag"
-      :class="isInvalid(tag) ? 'r' : 'p'"
+      :type="isInvalid(tag) ? 'danger' : 'primary'"
+      :size="compact ? 'small' : 'default'"
+      :closable="!disabled"
+      :disable-transitions="true"
+      @close="remove(index)"
     >
       {{ tag }}
-      <button v-if="!disabled" type="button" class="tag-remove" :aria-label="`移除 ${tag}`" @click="remove(index)">
-        <X :size="11" />
-      </button>
-    </span>
-    <input
+    </el-tag>
+    <el-autocomplete
+      ref="autocompleteRef"
       v-model="input"
-      :list="listId"
+      class="tag-input__field"
+      :fetch-suggestions="querySuggestions"
       :placeholder="modelValue.length ? '' : placeholder"
       :disabled="disabled"
+      select-when-unmatched
+      :debounce="80"
+      @select="onSelect"
       @keydown="onKeydown"
-      @blur="input && add(input)"
+      @blur="onBlur"
     />
-    <datalist :id="listId">
-      <option v-for="item in suggestions" :key="item" :value="item" />
-    </datalist>
   </div>
 </template>
 
@@ -79,45 +120,36 @@ function isInvalid(value: string) {
   flex-wrap: wrap;
   gap: 6px;
   align-items: center;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  padding: 7px 8px;
-  background: #fff;
-  min-height: 40px;
+  border: 1px solid var(--el-border-color);
+  border-radius: var(--el-border-radius-base);
+  padding: 5px 8px;
+  background: var(--el-bg-color);
+  min-height: 32px;
   transition: border-color 0.15s;
 }
 
 .tag-input:focus-within {
-  border-color: var(--theme);
+  border-color: var(--el-color-primary);
 }
 
 .tag-input.compact {
-  min-height: 34px;
-  padding: 4px 6px;
+  padding: 3px 6px;
+  gap: 4px;
 }
 
-.tag-input input {
-  border: 0;
-  outline: 0;
-  font-size: 12px;
-  flex: 1;
-  min-width: 80px;
-  background: transparent;
-  color: var(--text);
+.tag-input :deep(.el-autocomplete.tag-input__field) {
+  flex: 1 1 96px;
+  min-width: 90px;
+  width: auto;
 }
 
-.tag-remove {
-  border: none;
-  background: transparent;
-  color: inherit;
-  display: inline-flex;
-  align-items: center;
+.tag-input :deep(.el-autocomplete.tag-input__field .el-input__wrapper) {
   padding: 0;
-  margin-left: 1px;
-  opacity: 0.65;
+  background: transparent;
+  box-shadow: none;
 }
 
-.tag-remove:hover {
-  opacity: 1;
+.tag-input :deep(.el-autocomplete.tag-input__field .el-input__inner) {
+  font-size: 12px;
 }
 </style>

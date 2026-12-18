@@ -1,34 +1,27 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { RouterLink } from 'vue-router'
+import { useRouter } from 'vue-router'
+import type { TableColumns } from '@pureadmin/table'
 import {
-  UploadCloud,
-  Search,
-  RefreshCw,
-  Images,
-  Image as ImageIcon,
-  Copy,
-  Trash2,
-  Eye,
-  X,
-  ChevronLeft,
-  ChevronRight,
-  TriangleAlert,
   CircleCheck,
-  Filter,
-  LoaderCircle,
-  CloudOff,
-  ShieldCheck,
-  Maximize2,
-  Link as LinkIcon,
-  Code2,
-  Check,
+  Close,
+  CopyDocument,
+  DataLine,
+  Delete,
+  Document,
   Download,
-} from 'lucide-vue-next'
+  Filter,
+  FullScreen,
+  Link,
+  Lock,
+  Picture,
+  Search,
+  UploadFilled,
+  View,
+} from '@element-plus/icons-vue'
 import { API_BASE, api, formatBytes, formatDate, uploadToCos } from '@/api/client'
-import { useUiStore } from '@/stores/ui'
-import { useWorkspaceStore } from '@/stores/workspace'
-import BaseModal from '@/components/BaseModal.vue'
+import { useUiStore } from '@/store/modules/cmsUi'
+import { useWorkspaceStore } from '@/store/modules/cmsWorkspace'
 
 interface UploadTask {
   id: number
@@ -41,6 +34,7 @@ interface UploadTask {
 
 const ui = useUiStore()
 const ws = useWorkspaceStore()
+const router = useRouter()
 
 const items = ref<any[]>([])
 const total = ref(0)
@@ -71,6 +65,14 @@ let uploadInFlight = 0
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
 const isBusy = computed(() => uploads.value.some((task) => ['reading', 'uploading', 'confirming'].includes(task.state)))
 const accept = computed(() => (config.value.allowedTypes?.length ? config.value.allowedTypes.join(',') : 'image/png,image/jpeg,image/webp,image/gif'))
+
+const columns: TableColumns[] = [
+  { label: '图片', prop: 'originalName', slot: 'media', minWidth: 210 },
+  { label: '尺寸', slot: 'dimensions', width: 100 },
+  { label: '大小', slot: 'bytes', width: 88 },
+  { label: '引用', slot: 'refs', width: 116 },
+  { label: '操作', slot: 'operation', width: 214, fixed: 'right' },
+]
 
 function imageAlt(item: any) {
   return item.alt || item.originalName?.replace(/\.[^.]+$/, '') || 'image'
@@ -268,6 +270,10 @@ function setSelected(item: any) {
   selectedId.value = item.id
 }
 
+function rowClassName({ row }: { row: any }) {
+  return selected.value?.id === row.id ? 'media-row-selected' : ''
+}
+
 async function copy(text: string, label = '已复制') {
   try {
     if (navigator.clipboard?.writeText) {
@@ -374,6 +380,11 @@ function refKind(ref: any) {
   return ref.kind === 'body' ? `正文第 ${ref.line} 行` : 'frontmatter.cover'
 }
 
+function editRef(ref: any) {
+  deleteOpen.value = false
+  router.push({ path: '/posts/edit', query: { path: ref.path } })
+}
+
 function uploadStateLabel(task: UploadTask) {
   if (task.state === 'reading') return '读取图片…'
   if (task.state === 'uploading') return `上传中 ${task.progress}%`
@@ -393,42 +404,48 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div>
-    <div class="page-head">
-      <div>
-        <h1>图片库</h1>
-        <p>图片存腾讯云 COS（公有读私有写），不入仓库；路径由服务端生成防覆盖；删除前做正文与 cover 的引用检查。</p>
-        <div class="page-spec">M-01 ~ M-07 / G8 G10 / 队列 {{ usage.count }} 张 · {{ formatBytes(usage.bytes) }}</div>
+  <div class="cms-page">
+    <div class="cms-page-head">
+      <div class="cms-page-head__main">
+        <h2 class="cms-page-title">图片库</h2>
+        <p class="cms-page-desc">图片存腾讯云 COS（公有读私有写），不入仓库；路径由服务端生成防覆盖；删除前做正文与 cover 的引用检查。</p>
+        <div class="cms-muted cms-small cms-mt-sm">
+          M-01 ~ M-07 / G8 G10 / 队列 {{ usage.count }} 张 · {{ formatBytes(usage.bytes) }}
+        </div>
       </div>
-      <div class="page-actions">
-        <button class="btn gho" type="button" :disabled="!usage.count" title="导出包含已删除记录的媒体台账 CSV，用于 COS 备份补偿" @click="exportLedger">
-          <Download :size="15" /> 导出台账
-        </button>
-        <button class="btn gho" type="button" :disabled="!usage.count" @click="unusedOnly = !unusedOnly; search()">
-          <Filter :size="15" /> {{ unusedOnly ? '查看全部' : '筛选未引用' }}
-        </button>
-        <button class="btn pri" type="button" :disabled="!config.configured" @click="pickFiles">
-          <UploadCloud :size="15" /> 上传图片
-        </button>
+      <div class="cms-page-actions">
+        <el-button
+          :icon="Download"
+          :disabled="!usage.count"
+          title="导出包含已删除记录的媒体台账 CSV，用于 COS 备份补偿"
+          @click="exportLedger"
+        >
+          导出台账
+        </el-button>
+        <el-button :icon="Filter" :disabled="!usage.count" @click="unusedOnly = !unusedOnly; search()">
+          {{ unusedOnly ? '查看全部' : '筛选未引用' }}
+        </el-button>
+        <el-button type="primary" :icon="UploadFilled" :disabled="!config.configured" @click="pickFiles">
+          上传图片
+        </el-button>
       </div>
     </div>
 
-    <div v-if="!config.configured" class="alert o">
-      <CloudOff :size="18" class="ico" />
-      <div><b>COS 尚未配置</b> 图片上传和缩略图回读不可用。请先到系统设置填写 COS 的 SecretId、SecretKey、Bucket、Region 与自定义访问域名。</div>
-      <RouterLink to="/settings" class="btn sm gho" style="margin-left: auto">去配置</RouterLink>
-    </div>
-    <div v-if="error" class="alert r">
-      <TriangleAlert :size="18" class="ico" /> {{ error }}
-      <button class="btn sm gho" type="button" style="margin-left: auto" @click="load">重试</button>
-    </div>
-    <div v-if="config.demo" class="alert b">
-      <Images :size="18" class="ico" />
-      <div><b>演示模式</b> 上传图片以内存中的 data URL 保存，刷新页面后仍然可见，但重启本地服务会清空；不会连接真实 COS。</div>
-    </div>
+    <el-alert v-if="!config.configured" type="warning" :closable="false" show-icon title="COS 尚未配置">
+      <div class="media-alert-line">
+        <span>图片上传和缩略图回读不可用。请先到系统设置填写 COS 的 SecretId、SecretKey、Bucket、Region 与自定义访问域名。</span>
+        <el-button size="small" @click="router.push('/settings')">去配置</el-button>
+      </div>
+    </el-alert>
+    <el-alert v-if="error" type="error" :closable="false" show-icon :title="error">
+      <el-button size="small" @click="load">重试</el-button>
+    </el-alert>
+    <el-alert v-if="config.demo" type="info" :closable="false" show-icon title="演示模式">
+      上传图片以内存中的 data URL 保存，刷新页面后仍然可见，但重启本地服务会清空；不会连接真实 COS。
+    </el-alert>
 
     <div class="media-layout">
-      <div class="media-main">
+      <div class="media-main cms-stack">
         <div
           class="upload-zone"
           :class="{ active: dragActive, disabled: !config.configured }"
@@ -438,7 +455,7 @@ onBeforeUnmount(() => {
           @dragleave.prevent="dragActive = false"
           @drop="onDrop"
         >
-          <UploadCloud :size="30" />
+          <el-icon :size="30"><UploadFilled /></el-icon>
           <div class="upload-title">拖拽图片到此处，点击选择，或直接粘贴剪贴板图片</div>
           <div class="upload-sub">
             支持 {{ (config.allowedTypes || []).map((type: string) => type.replace('image/', '')).join(' / ') }}，单文件 ≤ {{ config.maxSizeMb }}MB · SVG 已禁用（XSS）
@@ -446,202 +463,371 @@ onBeforeUnmount(() => {
         </div>
         <input ref="fileInput" type="file" hidden multiple :accept="accept" @change="onFileChange" />
 
-        <div v-if="uploads.length" class="upload-panel">
+        <el-card v-if="uploads.length" shadow="never" class="upload-panel">
           <div v-for="task in uploads" :key="task.id" class="upload-task">
             <div class="upload-task-head">
-              <span class="upload-name">{{ task.name }}</span>
+              <span class="upload-name" :title="task.name">{{ task.name }}</span>
               <span class="upload-size">{{ formatBytes(task.size) }}</span>
-              <span class="spacer" />
-              <span v-if="task.state === 'error'" class="tag r">失败</span>
-              <span v-else-if="task.state === 'done'" class="tag g">完成</span>
-              <button v-if="task.state === 'error' || task.state === 'done'" class="icon-btn" type="button" style="width: 22px; height: 22px" @click="uploads = uploads.filter((entry) => entry.id !== task.id)">
-                <X :size="13" />
-              </button>
+              <span class="cms-grow" />
+              <el-tag v-if="task.state === 'error'" type="danger" size="small">失败</el-tag>
+              <el-tag v-else-if="task.state === 'done'" type="success" size="small">完成</el-tag>
+              <el-button
+                v-if="task.state === 'error' || task.state === 'done'"
+                link
+                size="small"
+                :icon="Close"
+                aria-label="移除上传记录"
+                @click="uploads = uploads.filter((entry) => entry.id !== task.id)"
+              />
             </div>
-            <div class="upload-progress-track" v-if="task.state !== 'error' && task.state !== 'done'">
-              <div class="upload-progress-bar" :style="{ width: `${task.progress}%` }" />
-            </div>
+            <el-progress
+              v-if="task.state !== 'error' && task.state !== 'done'"
+              :percentage="Math.max(0, Math.min(100, Math.round(task.progress)))"
+              :stroke-width="5"
+              :show-text="false"
+            />
             <div class="upload-task-foot">
-              <span :class="{ 'tip err': task.state === 'error' }">{{ task.error || uploadStateLabel(task) }}</span>
+              <span :class="{ 'upload-error': task.state === 'error' }">{{ task.error || uploadStateLabel(task) }}</span>
             </div>
           </div>
-        </div>
+        </el-card>
 
-        <div class="media-card card">
-          <div class="filter-row" style="margin-bottom: 14px">
-            <div class="search-box">
-              <Search :size="15" />
-              <input v-model="q" class="inp sm" placeholder="搜索文件名 / alt / COS key" @keyup.enter="search" />
+        <el-card shadow="never">
+          <template #header>
+            <div class="cms-card-header">
+              <el-icon><Picture /></el-icon>
+              <span>媒体列表</span>
+              <el-tag type="info" size="small" effect="plain" round>共 {{ total }} 张</el-tag>
             </div>
-            <button class="btn gho sm" type="button" @click="search">搜索</button>
-            <label class="check-filter"><input v-model="unusedOnly" type="checkbox" @change="search" /> 仅未被引用</label>
-            <button class="btn gho sm" type="button" @click="reset">重置</button>
-            <span class="spacer" />
-            <span class="filter-count">共 {{ total }} 张</span>
+          </template>
+
+          <div class="media-toolbar">
+            <el-input
+              v-model="q"
+              class="media-search"
+              placeholder="搜索文件名 / alt / COS key"
+              clearable
+              :prefix-icon="Search"
+              @keyup.enter="search"
+              @clear="search"
+            />
+            <el-button :icon="Search" @click="search">搜索</el-button>
+            <el-checkbox v-model="unusedOnly" @change="search">仅未被引用</el-checkbox>
+            <el-button @click="reset">重置</el-button>
+            <span class="cms-grow" />
+            <span class="cms-muted cms-small">共 {{ total }} 张</span>
           </div>
 
-          <div v-if="loading && !items.length" class="loading-block"><span class="spinner" /> 加载图片库…</div>
-          <div v-else-if="!items.length" class="empty">
-            <Images :size="38" class="ico" />
-            <b>{{ unusedOnly ? '没有未被引用的图片' : '还没有图片' }}</b>
-            <span>上传一张图片，或调整搜索条件。</span>
-            <div style="margin-top: 14px"><button class="btn pri sm" type="button" :disabled="!config.configured" @click="pickFiles"><UploadCloud :size="14" /> 上传图片</button></div>
-          </div>
-          <div v-else class="media-grid">
-            <div
-              v-for="item in items"
-              :key="item.id"
-              class="media-item"
-              :class="{ selected: selected?.id === item.id }"
-              @click="setSelected(item)"
+          <div class="media-table-wrap">
+            <pure-table
+              row-key="id"
+              :data="items"
+              :columns="columns"
+              :loading="loading"
+              :row-class-name="rowClassName"
+              @row-click="setSelected"
             >
-              <div class="thumb" @click.stop="openPreview(item)">
-                <img :src="item.publicUrl" :alt="imageAlt(item)" loading="lazy" />
-                <span class="ref-badge" :class="{ zero: !item.refCount }">{{ item.refCount ? `被 ${item.refCount} 处引用` : '未被引用' }}</span>
-                <span class="thumb-zoom"><Maximize2 :size="14" /></span>
-              </div>
-              <div class="item-body">
-                <div class="item-name" :title="item.originalName">{{ item.originalName }}</div>
-                <div class="item-meta">
-                  <span>{{ item.width || '—' }}×{{ item.height || '—' }}</span>
-                  <span>·</span>
-                  <span>{{ formatBytes(item.bytes) }}</span>
+              <template #media="{ row }">
+                <div class="media-cell">
+                  <div class="media-thumb" @click.stop="openPreview(row)">
+                    <el-image :src="row.publicUrl" :alt="imageAlt(row)" fit="cover" lazy>
+                      <template #error>
+                        <el-icon :size="18"><Picture /></el-icon>
+                      </template>
+                    </el-image>
+                  </div>
+                  <div class="media-cell__body">
+                    <div class="media-name" :title="row.originalName">{{ row.originalName }}</div>
+                    <div class="media-alt" :title="row.alt || formatDate(row.uploadedAt)">
+                      {{ formatDate(row.uploadedAt) }}<template v-if="row.alt"> · {{ row.alt }}</template>
+                    </div>
+                  </div>
                 </div>
-                <div class="item-meta">
-                  <span>{{ formatDate(item.uploadedAt) }}</span>
-                  <span v-if="item.alt">· {{ item.alt }}</span>
-                </div>
-              </div>
-              <div class="item-ops">
-                <button class="btn xs gho" type="button" title="复制 Markdown 链接" @click.stop="copyFormat(item, 'markdown')">
-                  <Copy :size="13" /> MD
-                </button>
-                <button class="btn xs gho" type="button" title="预览大图与四种链接格式" @click.stop="openPreview(item)">
-                  <Eye :size="13" /> 预览
-                </button>
-                <button class="btn xs gho" type="button" style="color: var(--error)" title="删除" @click.stop="openDelete(item)">
-                  <Trash2 :size="13" />
-                </button>
-              </div>
-            </div>
+              </template>
+              <template #dimensions="{ row }">
+                <span class="media-meta">{{ row.width || '—' }}×{{ row.height || '—' }}</span>
+              </template>
+              <template #bytes="{ row }">
+                <span class="media-meta">{{ formatBytes(row.bytes) }}</span>
+              </template>
+              <template #refs="{ row }">
+                <el-tag :type="row.refCount ? 'warning' : 'success'" size="small" effect="light" round>
+                  {{ row.refCount ? `被 ${row.refCount} 处引用` : '未被引用' }}
+                </el-tag>
+              </template>
+              <template #operation="{ row }">
+                <el-button
+                  link
+                  type="primary"
+                  :icon="CopyDocument"
+                  title="复制 Markdown 链接"
+                  @click.stop="copyFormat(row, 'markdown')"
+                >
+                  MD
+                </el-button>
+                <el-button
+                  link
+                  type="primary"
+                  :icon="View"
+                  title="预览大图与四种链接格式"
+                  @click.stop="openPreview(row)"
+                >
+                  预览
+                </el-button>
+                <el-button link type="danger" :icon="Delete" title="删除" @click.stop="openDelete(row)">
+                  删除
+                </el-button>
+              </template>
+              <template #empty>
+                <div v-if="loading" class="table-loading">加载图片库…</div>
+                <el-empty
+                  v-else
+                  :description="unusedOnly ? '没有未被引用的图片' : '还没有图片'"
+                  :image-size="72"
+                >
+                  <el-button
+                    type="primary"
+                    :icon="UploadFilled"
+                    :disabled="!config.configured"
+                    @click="pickFiles"
+                  >
+                    上传图片
+                  </el-button>
+                </el-empty>
+              </template>
+            </pure-table>
           </div>
-          <div v-if="totalPages > 1" class="pagination">
-            <span>每页 {{ pageSize }} 张</span>
-            <button type="button" :disabled="page <= 1" @click="goPage(page - 1)"><ChevronLeft :size="15" /></button>
-            <span class="page-info">{{ page }} / {{ totalPages }}</span>
-            <button type="button" :disabled="page >= totalPages" @click="goPage(page + 1)"><ChevronRight :size="15" /></button>
+
+          <div v-if="totalPages > 1" class="media-pagination">
+            <el-pagination
+              background
+              layout="total, prev, pager, next"
+              :total="total"
+              :page-size="pageSize"
+              :current-page="page"
+              @current-change="goPage"
+            />
           </div>
-        </div>
+        </el-card>
       </div>
 
-      <aside class="media-side">
-        <div class="card compact side-card">
-          <div class="card-head" style="margin-bottom: 12px"><LinkIcon :size="17" class="ico" /> 复制格式</div>
-          <div v-if="!selected" class="small muted">选择一张图片后可复制四种链接格式。</div>
-          <template v-else>
-            <div class="side-thumb"><img :src="selected.publicUrl" :alt="imageAlt(selected)" /></div>
-            <div class="side-file mono">{{ selected.originalName }}</div>
-            <div class="format-buttons">
-              <button class="btn sm gho" type="button" @click="copyFormat(selected, 'markdown')"><Copy :size="14" /> Markdown ![alt](url)</button>
-              <button class="btn sm gho" type="button" @click="copyFormat(selected, 'html')"><Code2 :size="14" /> HTML &lt;img&gt;</button>
-              <button class="btn sm gho" type="button" @click="copyFormat(selected, 'url')"><LinkIcon :size="14" /> 纯 URL</button>
-              <button class="btn sm gho" type="button" @click="copyFormat(selected, 'widthHeight')"><Maximize2 :size="14" /> Markdown + 宽高</button>
+      <aside class="media-side cms-stack">
+        <el-card shadow="never" class="side-card">
+          <template #header>
+            <div class="cms-card-header">
+              <el-icon><Link /></el-icon>
+              <span>复制格式</span>
             </div>
-            <div class="tip mt3">alt 默认取文件名去扩展名；在预览弹窗里可以修改本次复制使用的 alt。</div>
           </template>
-        </div>
+          <div v-if="!selected" class="cms-muted cms-small">选择一张图片后可复制四种链接格式。</div>
+          <template v-else>
+            <div class="side-thumb">
+              <img :src="selected.publicUrl" :alt="imageAlt(selected)" />
+            </div>
+            <div class="side-file cms-mono" :title="selected.originalName">{{ selected.originalName }}</div>
+            <div class="format-buttons">
+              <el-button size="small" :icon="CopyDocument" @click="copyFormat(selected, 'markdown')">
+                Markdown ![alt](url)
+              </el-button>
+              <el-button size="small" :icon="Document" @click="copyFormat(selected, 'html')">
+                HTML &lt;img&gt;
+              </el-button>
+              <el-button size="small" :icon="Link" @click="copyFormat(selected, 'url')">纯 URL</el-button>
+              <el-button size="small" :icon="FullScreen" @click="copyFormat(selected, 'widthHeight')">
+                Markdown + 宽高
+              </el-button>
+            </div>
+            <div class="cms-muted cms-small cms-mt">
+              alt 默认取文件名去扩展名；在预览弹窗里可以修改本次复制使用的 alt。
+            </div>
+          </template>
+        </el-card>
 
-        <div class="card compact side-card">
-          <div class="card-head" style="margin-bottom: 10px"><ShieldCheck :size="17" class="ico" /> 上传安全</div>
+        <el-card shadow="never" class="side-card">
+          <template #header>
+            <div class="cms-card-header">
+              <el-icon><Lock /></el-icon>
+              <span>上传安全</span>
+            </div>
+          </template>
           <ul class="check-list">
-            <li><span class="ico" style="color: var(--success)"><CircleCheck :size="14" /></span><div>COS Key 由服务端生成<div class="cell-sub">客户端无法指定上传路径（防覆盖）</div></div></li>
-            <li><span class="ico" style="color: var(--success)"><CircleCheck :size="14" /></span><div>STS 临时密钥只授予上传权限<div class="cell-sub">不含 DeleteObject；签名由服务端生成</div></div></li>
-            <li><span class="ico" style="color: var(--success)"><CircleCheck :size="14" /></span><div>大小 / 类型写入 STS policy condition<div class="cell-sub">超限由 COS 返回 403</div></div></li>
-            <li><span class="ico" style="color: var(--success)"><CircleCheck :size="14" /></span><div>浏览器直传 COS<div class="cell-sub">规避云函数 413 请求体限制</div></div></li>
+            <li>
+              <el-icon><CircleCheck /></el-icon>
+              <div>
+                COS Key 由服务端生成
+                <div class="check-sub">客户端无法指定上传路径（防覆盖）</div>
+              </div>
+            </li>
+            <li>
+              <el-icon><CircleCheck /></el-icon>
+              <div>
+                STS 临时密钥只授予上传权限
+                <div class="check-sub">不含 DeleteObject；签名由服务端生成</div>
+              </div>
+            </li>
+            <li>
+              <el-icon><CircleCheck /></el-icon>
+              <div>
+                大小 / 类型写入 STS policy condition
+                <div class="check-sub">超限由 COS 返回 403</div>
+              </div>
+            </li>
+            <li>
+              <el-icon><CircleCheck /></el-icon>
+              <div>
+                浏览器直传 COS
+                <div class="check-sub">规避云函数 413 请求体限制</div>
+              </div>
+            </li>
           </ul>
-        </div>
+        </el-card>
 
-        <div class="card compact side-card">
-          <div class="card-head" style="margin-bottom: 10px"><UploadCloud :size="17" class="ico" /> 用量</div>
-          <div class="kv-list">
-            <div class="kv-row"><span>对象数量</span><b>{{ usage.count }}</b></div>
-            <div class="kv-row"><span>占用存储</span><b>{{ formatBytes(usage.bytes) }}</b></div>
-            <div class="kv-row"><span>未被引用</span><b :style="{ color: usage.count && items.some((item) => !item.refCount) ? 'var(--warning)' : 'var(--success)' }">{{ items.filter((item) => !item.refCount).length }}</b></div>
-            <div class="kv-row"><span>上传状态</span><b>{{ isBusy ? '上传中' : config.configured ? '可用' : '未配置' }}</b></div>
+        <el-card shadow="never" class="side-card">
+          <template #header>
+            <div class="cms-card-header">
+              <el-icon><DataLine /></el-icon>
+              <span>用量</span>
+            </div>
+          </template>
+          <el-descriptions :column="1" border size="small">
+            <el-descriptions-item label="对象数量">{{ usage.count }}</el-descriptions-item>
+            <el-descriptions-item label="占用存储">{{ formatBytes(usage.bytes) }}</el-descriptions-item>
+            <el-descriptions-item label="未被引用">
+              <span
+                :style="{
+                  color:
+                    usage.count && items.some((item) => !item.refCount)
+                      ? 'var(--el-color-warning)'
+                      : 'var(--el-color-success)',
+                }"
+              >
+                {{ items.filter((item) => !item.refCount).length }}
+              </span>
+            </el-descriptions-item>
+            <el-descriptions-item label="上传状态">
+              {{ isBusy ? '上传中' : config.configured ? '可用' : '未配置' }}
+            </el-descriptions-item>
+          </el-descriptions>
+          <div class="cms-muted cms-small cms-mt">
+            图片不入 Git；建议开启 COS 版本控制并定期导出媒体台账作为备份。
           </div>
-          <div class="tip mt3">图片不入 Git；建议开启 COS 版本控制并定期导出媒体台账作为备份。</div>
-        </div>
+        </el-card>
       </aside>
     </div>
 
-    <BaseModal :open="previewOpen" :title="previewItem?.originalName || '图片预览'" wide @close="previewOpen = false">
-      <template #icon><ImageIcon :size="18" style="color: var(--theme)" /></template>
+    <el-dialog
+      v-model="previewOpen"
+      :title="previewItem?.originalName || '图片预览'"
+      width="min(880px, 94vw)"
+      append-to-body
+      destroy-on-close
+      align-center
+      class="cms-dialog"
+    >
       <div v-if="previewItem" class="preview-layout">
         <div class="preview-image-wrap">
           <img class="preview-image" :src="previewItem.publicUrl" :alt="imageAlt(previewItem)" />
         </div>
         <div class="preview-info">
-          <div class="kv-list">
-            <div class="kv-row"><span>尺寸</span><b>{{ previewItem.width || '—' }} × {{ previewItem.height || '—' }}</b></div>
-            <div class="kv-row"><span>大小</span><b>{{ formatBytes(previewItem.bytes) }}</b></div>
-            <div class="kv-row"><span>上传时间</span><b>{{ formatDate(previewItem.uploadedAt, true) }}</b></div>
-            <div class="kv-row"><span>引用</span><b>{{ previewItem.refCount || 0 }} 处</b></div>
-            <div class="kv-row"><span>COS Key</span><b class="mono" style="font-size: 10.5px">{{ previewItem.cosKey }}</b></div>
-          </div>
-          <div class="field" style="margin-top: 14px">
+          <el-descriptions :column="1" border size="small">
+            <el-descriptions-item label="尺寸">
+              {{ previewItem.width || '—' }} × {{ previewItem.height || '—' }}
+            </el-descriptions-item>
+            <el-descriptions-item label="大小">{{ formatBytes(previewItem.bytes) }}</el-descriptions-item>
+            <el-descriptions-item label="上传时间">
+              {{ formatDate(previewItem.uploadedAt, true) }}
+            </el-descriptions-item>
+            <el-descriptions-item label="引用">{{ previewItem.refCount || 0 }} 处</el-descriptions-item>
+            <el-descriptions-item label="COS Key">
+              <span class="cms-mono">{{ previewItem.cosKey }}</span>
+            </el-descriptions-item>
+          </el-descriptions>
+          <div class="preview-alt">
             <label for="preview-alt">alt（仅影响本次复制）</label>
-            <input id="preview-alt" v-model="previewAlt" class="inp" />
+            <el-input id="preview-alt" v-model="previewAlt" placeholder="图片 alt" />
           </div>
-          <div class="format-list">
-            <button class="btn sm gho" type="button" @click="copyFormat(previewItem, 'markdown', previewAlt)"><Copy :size="14" /> Markdown</button>
-            <button class="btn sm gho" type="button" @click="copyFormat(previewItem, 'html', previewAlt)"><Code2 :size="14" /> HTML</button>
-            <button class="btn sm gho" type="button" @click="copyFormat(previewItem, 'url', previewAlt)"><LinkIcon :size="14" /> 纯 URL</button>
-            <button class="btn sm gho" type="button" @click="copyFormat(previewItem, 'widthHeight', previewAlt)"><Maximize2 :size="14" /> 带宽高</button>
+          <div class="preview-formats">
+            <el-button size="small" :icon="CopyDocument" @click="copyFormat(previewItem, 'markdown', previewAlt)">
+              Markdown
+            </el-button>
+            <el-button size="small" :icon="Document" @click="copyFormat(previewItem, 'html', previewAlt)">
+              HTML
+            </el-button>
+            <el-button size="small" :icon="Link" @click="copyFormat(previewItem, 'url', previewAlt)">
+              纯 URL
+            </el-button>
+            <el-button size="small" :icon="FullScreen" @click="copyFormat(previewItem, 'widthHeight', previewAlt)">
+              带宽高
+            </el-button>
           </div>
-          <div class="link-preview mono">{{ buildLinks(previewItem, previewAlt).markdown }}</div>
+          <div class="link-preview cms-mono">{{ buildLinks(previewItem, previewAlt).markdown }}</div>
         </div>
       </div>
       <template #footer>
-        <button class="btn gho" type="button" @click="previewOpen = false">关闭</button>
+        <el-button @click="previewOpen = false">关闭</el-button>
       </template>
-    </BaseModal>
+    </el-dialog>
 
-    <BaseModal :open="deleteOpen" title="图片正在被引用" @close="deleteOpen = false">
-      <template #icon><TriangleAlert :size="18" style="color: var(--error)" /></template>
+    <el-dialog
+      v-model="deleteOpen"
+      title="图片正在被引用"
+      width="560px"
+      append-to-body
+      destroy-on-close
+      align-center
+      class="cms-dialog"
+    >
       <div v-if="deleteTarget" class="delete-body">
-        <div class="alert o">
-          <TriangleAlert :size="18" class="ico" />
-          <div>
-            <b>删除会产生 {{ deleteRefs.length }} 处死链</b>
-            引用检查（M-04 / G10）在正文与封面中发现该 URL，默认拒绝删除。
-          </div>
-        </div>
+        <el-alert
+          type="warning"
+          :closable="false"
+          show-icon
+          :title="`删除会产生 ${deleteRefs.length} 处死链`"
+        >
+          引用检查（M-04 / G10）在正文与封面中发现该 URL，默认拒绝删除。
+        </el-alert>
         <div class="ref-list">
-          <div v-for="(ref, index) in deleteRefs" :key="`${ref.path}-${ref.line || 'fm'}-${index}`" class="ref-item">
-            <FileText :size="14" />
-            <div style="min-width: 0">
-              <div class="mono">{{ ref.path }}</div>
-              <div class="cell-sub">{{ refKind(ref) }}</div>
+          <div
+            v-for="(ref, index) in deleteRefs"
+            :key="`${ref.path}-${ref.line || 'fm'}-${index}`"
+            class="ref-item"
+          >
+            <el-icon class="ref-icon"><Document /></el-icon>
+            <div class="ref-body">
+              <div class="cms-mono">{{ ref.path }}</div>
+              <div class="ref-sub">{{ refKind(ref) }}</div>
             </div>
-            <RouterLink :to="{ path: '/posts/edit', query: { path: ref.path } }" class="btn xs gho" style="margin-left: auto" @click="deleteOpen = false">去编辑</RouterLink>
+            <el-button link type="primary" class="ref-edit" @click="editRef(ref)">去编辑</el-button>
           </div>
         </div>
-        <label class="force-check">
-          <input v-model="deleteChecked" type="checkbox" />
+        <el-checkbox v-model="deleteChecked" class="force-check">
           我已知悉将产生死链，仍要强制删除（写入审计日志）
-        </label>
+        </el-checkbox>
       </div>
       <template #footer>
-        <button class="btn gho" type="button" :disabled="deleting" @click="deleteOpen = false">取消</button>
-        <button class="btn dan" type="button" :disabled="!deleteChecked || deleting" @click="deleteMedia(deleteTarget, true)">
-          <LoaderCircle v-if="deleting" :size="14" class="spin" /><Trash2 v-else :size="14" /> 强制删除
-        </button>
+        <el-button :disabled="deleting" @click="deleteOpen = false">取消</el-button>
+        <el-button
+          type="danger"
+          :icon="Delete"
+          :loading="deleting"
+          :disabled="!deleteChecked || deleting"
+          @click="deleteMedia(deleteTarget, true)"
+        >
+          强制删除
+        </el-button>
       </template>
-    </BaseModal>
+    </el-dialog>
   </div>
 </template>
 
 <style scoped>
+.media-alert-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 .media-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;
@@ -654,9 +840,6 @@ onBeforeUnmount(() => {
 }
 
 .media-side {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
   min-width: 0;
 }
 
@@ -664,23 +847,30 @@ onBeforeUnmount(() => {
   margin: 0;
 }
 
+.side-card :deep(.el-card__header) {
+  padding: 12px 16px;
+}
+
+.side-card :deep(.el-card__body) {
+  padding: 14px 16px;
+}
+
 .upload-zone {
-  border: 2px dashed var(--border);
-  border-radius: var(--r-lg);
-  background: #fbfcfe;
-  padding: 24px;
+  border: 1px dashed var(--el-border-color);
+  border-radius: var(--el-border-radius-base);
+  background: var(--el-fill-color-lighter);
+  padding: 22px;
   text-align: center;
-  color: var(--text2);
+  color: var(--el-text-color-secondary);
   cursor: pointer;
-  transition: 0.15s;
-  margin-bottom: 14px;
+  transition: border-color 0.15s, color 0.15s, background-color 0.15s;
 }
 
 .upload-zone:hover,
 .upload-zone.active {
-  border-color: var(--theme);
-  background: var(--theme-light);
-  color: var(--theme);
+  border-color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
 }
 
 .upload-zone.disabled {
@@ -688,32 +878,38 @@ onBeforeUnmount(() => {
   cursor: not-allowed;
 }
 
+.upload-zone.disabled:hover {
+  border-color: var(--el-border-color);
+  background: var(--el-fill-color-lighter);
+  color: var(--el-text-color-secondary);
+}
+
 .upload-title {
-  font-size: 13px;
+  font-size: 14px;
   margin-top: 6px;
   font-weight: 500;
 }
 
 .upload-sub {
-  font-size: 11px;
-  color: var(--text3);
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
   margin-top: 4px;
 }
 
 .upload-panel {
-  background: #fff;
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  padding: 10px 12px;
-  margin-bottom: 14px;
+  margin: 0;
+}
+
+.upload-panel :deep(.el-card__body) {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  padding: 12px;
 }
 
 .upload-task {
   padding-bottom: 8px;
-  border-bottom: 1px solid var(--border-soft);
+  border-bottom: 1px solid var(--el-border-color-lighter);
 }
 
 .upload-task:last-child {
@@ -737,207 +933,125 @@ onBeforeUnmount(() => {
 
 .upload-size {
   font-size: 11px;
-  color: var(--text3);
+  color: var(--el-text-color-secondary);
 }
 
-.upload-progress-track {
-  height: 5px;
-  border-radius: 3px;
-  background: var(--border-soft);
-  overflow: hidden;
-  margin-top: 5px;
-}
-
-.upload-progress-bar {
-  height: 100%;
-  background: var(--theme);
-  transition: width 0.2s;
+.upload-task :deep(.el-progress) {
+  margin-top: 6px;
 }
 
 .upload-task-foot {
   margin-top: 3px;
   font-size: 11px;
-  color: var(--text3);
+  color: var(--el-text-color-secondary);
 }
 
-.media-card {
-  margin: 0;
+.upload-error {
+  color: var(--el-color-danger);
 }
 
-.search-box {
+.media-toolbar {
   display: flex;
   align-items: center;
-  gap: 6px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  padding: 0 8px;
-  color: var(--text3);
-  background: #fff;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
 }
 
-.search-box .inp {
-  border: 0;
-  outline: 0;
-  height: 28px;
-  width: 210px;
-  padding: 0;
+.media-search {
+  width: 280px;
+  max-width: 100%;
 }
 
-.check-filter {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 12px;
-  color: var(--text2);
-  cursor: pointer;
-}
-
-.media-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-}
-
-@media (max-width: 1350px) {
-  .media-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 1050px) {
-  .media-layout {
-    grid-template-columns: 1fr;
-  }
-
-  .media-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 720px) {
-  .media-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-.media-item {
-  background: #fff;
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  overflow: hidden;
-  transition: 0.15s;
+.media-table-wrap {
   min-width: 0;
 }
 
-.media-item:hover {
-  border-color: #d4d9e6;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+.media-table-wrap :deep(.media-row-selected td.el-table__cell) {
+  background: var(--el-color-primary-light-9);
 }
 
-.media-item.selected {
-  border-color: var(--theme);
-  box-shadow: 0 0 0 2px rgba(65, 95, 255, 0.12);
+.media-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 
-.thumb {
-  position: relative;
-  height: 130px;
-  background: #f2f3f5;
+.media-thumb {
+  width: 56px;
+  height: 44px;
+  flex: none;
+  border-radius: 6px;
   overflow: hidden;
+  background: var(--el-fill-color);
+  display: flex;
+  align-items: center;
+  justify-content: center;
   cursor: zoom-in;
 }
 
-.thumb img {
+.media-thumb :deep(.el-image) {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.media-thumb :deep(img) {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
 }
 
-.ref-badge {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  background: rgba(0, 0, 0, 0.58);
-  color: #fff;
-  font-size: 10px;
-  padding: 2px 7px;
-  border-radius: 12px;
-  backdrop-filter: blur(3px);
-}
-
-.ref-badge.zero {
-  background: rgba(126, 136, 150, 0.82);
-}
-
-.thumb-zoom {
-  position: absolute;
-  bottom: 8px;
-  right: 8px;
-  width: 25px;
-  height: 25px;
-  border-radius: 6px;
-  background: rgba(0, 0, 0, 0.45);
-  color: #fff;
+.media-cell__body {
+  min-width: 0;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  opacity: 0;
-  transition: 0.15s;
+  flex-direction: column;
+  gap: 2px;
 }
 
-.thumb:hover .thumb-zoom {
-  opacity: 1;
-}
-
-.item-body {
-  padding: 10px 10px 5px;
-}
-
-.item-name {
-  font-size: 12px;
+.media-name {
+  font-size: 13px;
   font-weight: 500;
-  white-space: nowrap;
+  color: var(--el-text-color-primary);
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.item-meta {
+.media-alt {
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.media-meta {
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+}
+
+.table-loading {
+  padding: 28px 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+}
+
+.media-pagination {
   display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-  font-size: 10.5px;
-  color: var(--text3);
-  margin-top: 3px;
-  line-height: 1.4;
-}
-
-.item-ops {
-  display: flex;
-  gap: 4px;
-  padding: 6px 8px 9px;
-}
-
-.item-ops .btn {
-  flex: 1;
-  padding-left: 5px;
-  padding-right: 5px;
-}
-
-.item-ops .btn:last-child {
-  flex: 0 0 26px;
-}
-
-.page-info {
-  padding: 0 4px;
+  justify-content: flex-end;
+  margin-top: 14px;
 }
 
 .side-thumb {
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
+  border: 1px solid var(--el-border-color-light);
+  border-radius: var(--el-border-radius-base);
   overflow: hidden;
   height: 150px;
-  background: #f2f3f5;
+  background: var(--el-fill-color-light);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -947,12 +1061,13 @@ onBeforeUnmount(() => {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
+  display: block;
 }
 
 .side-file {
-  font-size: 11px;
-  color: var(--text2);
-  margin-top: 7px;
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+  margin-top: 8px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -961,12 +1076,43 @@ onBeforeUnmount(() => {
 .format-buttons {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  align-items: stretch;
+  gap: 8px;
   margin-top: 12px;
 }
 
-.format-buttons .btn {
+.format-buttons .el-button {
+  margin-left: 0;
   justify-content: flex-start;
+}
+
+.check-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.check-list li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--el-text-color-regular);
+}
+
+.check-list .el-icon {
+  color: var(--el-color-success);
+  margin-top: 2px;
+  flex: none;
+}
+
+.check-sub {
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
 }
 
 .preview-layout {
@@ -986,8 +1132,8 @@ onBeforeUnmount(() => {
   background:
     linear-gradient(45deg, #f2f3f5 25%, transparent 25%, transparent 75%, #f2f3f5 75%) 0 0 / 20px 20px,
     linear-gradient(45deg, #f2f3f5 25%, #fff 25%, #fff 75%, #f2f3f5 75%) 10px 10px / 20px 20px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
+  border: 1px solid var(--el-border-color-light);
+  border-radius: var(--el-border-radius-base);
   padding: 12px;
   display: flex;
   align-items: center;
@@ -1002,16 +1148,32 @@ onBeforeUnmount(() => {
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.1);
 }
 
-.preview-info .format-list {
+.preview-alt {
+  margin-top: 14px;
+}
+
+.preview-alt label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+}
+
+.preview-formats {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 7px;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.preview-formats .el-button {
+  margin-left: 0;
 }
 
 .link-preview {
-  font-size: 10.5px;
-  color: var(--text2);
-  background: var(--bg);
+  font-size: 11px;
+  color: var(--el-text-color-regular);
+  background: var(--el-fill-color-light);
   padding: 8px 10px;
   border-radius: 6px;
   margin-top: 10px;
@@ -1019,9 +1181,9 @@ onBeforeUnmount(() => {
   line-height: 1.5;
 }
 
-.delete-body .ref-list {
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
+.ref-list {
+  border: 1px solid var(--el-border-color-light);
+  border-radius: var(--el-border-radius-base);
   overflow: hidden;
   margin-top: 12px;
 }
@@ -1031,7 +1193,7 @@ onBeforeUnmount(() => {
   align-items: flex-start;
   gap: 8px;
   padding: 10px 12px;
-  border-bottom: 1px solid var(--border-soft);
+  border-bottom: 1px solid var(--el-border-color-lighter);
   font-size: 12px;
 }
 
@@ -1039,18 +1201,42 @@ onBeforeUnmount(() => {
   border-bottom: 0;
 }
 
-.force-check {
-  display: flex;
-  gap: 7px;
-  align-items: flex-start;
-  margin-top: 14px;
-  font-size: 12px;
-  color: var(--error);
-  line-height: 1.55;
-  cursor: pointer;
+.ref-icon {
+  margin-top: 2px;
+  flex: none;
+  color: var(--el-text-color-secondary);
 }
 
-.spin {
-  animation: spin 0.8s linear infinite;
+.ref-body {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.ref-sub {
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+}
+
+.ref-edit {
+  flex: none;
+}
+
+.force-check {
+  margin-top: 14px;
+  height: auto;
+  white-space: normal;
+  align-items: flex-start;
+}
+
+.force-check :deep(.el-checkbox__label) {
+  white-space: normal;
+  line-height: 1.5;
+  color: var(--el-color-danger);
+}
+
+@media (max-width: 1050px) {
+  .media-layout {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

@@ -4,7 +4,9 @@
  *
  * 生产部署不需要跑这个脚本——edgeone.json 已声明 integrations.postgres.migrations，
  * EdgeOne Makers 会在部署时自动执行 db/migrations/*.sql。这里只是让本地连接
- * 真实 Makers PostgreSQL 时也能建表。需要 .env.local 中有 MY_PG_URL 与 MAKERS_API_TOKEN。
+ * 真实 Makers PostgreSQL 时也能建表。需要 .env.local 中有 MY_PG_URL，并通过命令行
+ * 传入一次性的 Makers 平台 Token（它不是系统运行配置，不写进 env 文件）：
+ *   pnpm db:migrate --makers-token=<token> [--region=china] [--database-id=<id>]
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -23,13 +25,20 @@ function databaseIdFromUrl(value) {
   }
 }
 
+function flag(name) {
+  const prefix = `--${name}=`
+  const found = process.argv.find((arg) => arg.startsWith(prefix))
+  return found ? found.slice(prefix.length) : ''
+}
+
 async function main() {
-  const token = process.env.MAKERS_API_TOKEN || ''
-  const region = process.env.MAKERS_API_REGION || 'china'
+  // 迁移脚本是一次性的运维工具：平台 Token 只通过命令行参数传入，不读环境变量。
+  const token = flag('makers-token')
+  const region = flag('region') || 'china'
   const baseUrl = process.env.MY_PG_URL || ''
-  const databaseId = process.env.MAKERS_DATABASE_ID || databaseIdFromUrl(baseUrl)
+  const databaseId = flag('database-id') || databaseIdFromUrl(baseUrl)
   if (!token) {
-    console.error('缺少 MAKERS_API_TOKEN。请配置后重试，或改在 EdgeOne Makers 控制台 SQL 编辑器执行迁移。')
+    console.error('缺少 --makers-token。请用 `pnpm db:migrate --makers-token=<token>` 重试，或改在 EdgeOne Makers 控制台 SQL 编辑器执行迁移。')
     process.exitCode = 1
     return
   }
@@ -45,7 +54,7 @@ async function main() {
   }
 
   const dir = path.resolve('db', 'migrations')
-  const only = process.argv.slice(2).filter((arg) => !arg.startsWith('-'))
+  const only = process.argv.slice(2).filter((arg) => !arg.startsWith('-') && !arg.includes('='))
   const files = fs.readdirSync(dir).filter((name) => name.endsWith('.sql')).sort()
     .filter((name) => !only.length || only.some((value) =>
       name === value ||

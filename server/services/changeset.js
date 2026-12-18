@@ -18,6 +18,12 @@ import {
 } from './content.js'
 import { asStringList, parseContract, validateFrontmatter } from './schema.js'
 import { syncProjection } from './projection.js'
+import {
+  NPMRC_PATH,
+  PACKAGE_JSON_PATH,
+  validateManagedNpmrcChange,
+  validateManagedPackageJsonChange,
+} from './managed-package.js'
 
 function lineCounts(value) {
   const lines = String(value ?? '').split('\n')
@@ -254,7 +260,11 @@ async function validateDraftForCommit({ req, item, contract, taxonomy, allPosts,
   const path = item.repo_path
   const errors = []
   let parsed = null
-  if (item.change_type === 'delete') return { errors, parsed }
+  if (item.change_type === 'delete') {
+    if (path === PACKAGE_JSON_PATH) errors.push({ rule: 'PACKAGE_JSON', message: 'package.json 不能被删除' })
+    if (path === NPMRC_PATH) errors.push({ rule: 'NPMRC', message: '.npmrc 不能被删除' })
+    return { errors, parsed }
+  }
   if (path.endsWith('.md')) {
     try {
       parsed = readPost(item.content)
@@ -328,6 +338,17 @@ async function validateDraftForCommit({ req, item, contract, taxonomy, allPosts,
       for (const error of result.errors || []) errors.push({ rule: 'SCHEMA', ...error })
     } catch (error) {
       errors.push({ rule: 'SCHEMA', message: error.message })
+    }
+  } else if (path === PACKAGE_JSON_PATH) {
+    // 仅允许通过“主题与插件”管理写入 package.json：改动必须局限于
+    // valaxy-theme-* / valaxy-addon-* 依赖的增删与版本号。
+    for (const message of validateManagedPackageJsonChange(item.base_content || '', item.content)) {
+      errors.push({ rule: 'PACKAGE_JSON', message })
+    }
+  } else if (path === NPMRC_PATH) {
+    // 主题 / 插件安装需要平台 CI 能解析新增依赖：只允许把 frozen-lockfile 设为 false。
+    for (const message of validateManagedNpmrcChange(item.base_content || '', item.content)) {
+      errors.push({ rule: 'NPMRC', message })
     }
   }
   return { errors, parsed }

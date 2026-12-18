@@ -106,8 +106,9 @@ declare module 'valaxy' {
     theme?: string | Record<string, unknown> | ((...args: never[]) => unknown)
     themeConfig?: TThemeConfig
     runtimeConfig?: Record<string, unknown>
-    addons?: Record<string, unknown>
-    modules?: Record<string, unknown>
+    /** 插件：字符串简写 / [包名, options] / addonXxx(options) 调用结果 */
+    addons?: unknown[] | Record<string, unknown>
+    modules?: unknown[] | Record<string, unknown>
     markdown?: Record<string, unknown>
     vite?: Record<string, unknown>
     build?: Record<string, unknown>

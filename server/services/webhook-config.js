@@ -1,4 +1,3 @@
-import { env } from '../env.js'
 import { decryptSecret, encryptSecret } from '../crypto.js'
 import { HttpError } from '../http.js'
 
@@ -6,13 +5,13 @@ export const WEBHOOK_SETTING_KEY = 'webhook'
 const REGIONS = new Set(['', 'china', 'global'])
 const PROJECT_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/
 
-function fromEnv() {
+function emptySettings() {
   return {
-    webhookSecret: env('WEBHOOK_SECRET'),
-    makersApiToken: env('MAKERS_API_TOKEN'),
-    makersProjectId: env('MAKERS_PROJECT_ID'),
-    makersApiRegion: env('MAKERS_API_REGION'),
-    source: 'env',
+    webhookSecret: '',
+    makersApiToken: '',
+    makersProjectId: '',
+    makersApiRegion: '',
+    source: 'none',
     stored: false,
     updatedAt: null,
   }
@@ -24,7 +23,7 @@ function fromStored(setting) {
     try {
       secrets = JSON.parse(decryptSecret(setting.secret)) || {}
     } catch {
-      // 密文损坏或 MASTER_KEY 变动时当作未配置，由页面重新录入；
+      // 密文损坏或 MASTER_KEY 变动时当作未配置，由系统设置页重新录入；
       // 不回显底层错误，避免把密钥材料带进 API 响应。
       secrets = {}
     }
@@ -42,8 +41,9 @@ function fromStored(setting) {
 }
 
 /**
- * 页面设置（system_config.key = 'webhook'）是权威来源。
- * 只有数据库里还没有这份设置时，才回落到环境变量以兼容旧部署/本地引导。
+ * Webhook 配置只来自系统设置（system_config.key = 'webhook'，密钥加密存 PG）。
+ * 不再读取 WEBHOOK_SECRET / MAKERS_API_TOKEN / MAKERS_PROJECT_ID / MAKERS_API_REGION
+ * 环境变量：这些配置统一在“系统设置”中维护。
  */
 export async function getWebhookSettings(store) {
   if (store && typeof store.getSetting === 'function') {
@@ -51,10 +51,10 @@ export async function getWebhookSettings(store) {
       const setting = await store.getSetting(WEBHOOK_SETTING_KEY)
       if (setting) return fromStored(setting)
     } catch {
-      // 数据库异常时保留 env 回落，Webhook 本身仍会因无法落库而失败。
+      // 数据库异常时按“未配置”返回，不回落环境变量。
     }
   }
-  return fromEnv()
+  return emptySettings()
 }
 
 export function webhookConfigView(settings) {
@@ -97,7 +97,7 @@ export async function saveWebhookSettings(req, input = {}) {
   const secret = hasSecrets ? encryptSecret(JSON.stringify({ webhookSecret, makersApiToken })) : null
   await store.putSetting(WEBHOOK_SETTING_KEY, { version: 1, makersProjectId, makersApiRegion }, secret)
   if (typeof store.addAudit === 'function') {
-    await store.addAudit(req.account?.username || 'owner', 'webhook.save', WEBHOOK_SETTING_KEY, {
+    await store.addAudit(req.account?.username || 'owner', 'settings.webhook', WEBHOOK_SETTING_KEY, {
       webhookSecretConfigured: Boolean(webhookSecret),
       makersApiLookupConfigured: Boolean(makersApiToken),
       makersProjectId,

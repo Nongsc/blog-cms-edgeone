@@ -1,28 +1,23 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { onBeforeRouteLeave } from 'vue-router'
+import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import {
-  Code2,
-  Save,
-  LoaderCircle,
+  Document,
+  DocumentChecked,
+  Loading,
   CircleCheck,
-  TriangleAlert,
-  Info,
-  Undo2,
+  Warning,
+  RefreshLeft,
+  Operation,
+  MagicStick,
+  Refresh,
   Lock,
-  FileJson,
-  Columns2,
-  Sparkles,
-  RefreshCw,
-  ShieldCheck,
-  FileCode2,
-} from 'lucide-vue-next'
+} from '@element-plus/icons-vue'
 import { api } from '@/api/client'
-import { useUiStore } from '@/stores/ui'
-import { useWorkspaceStore } from '@/stores/workspace'
+import { useUiStore } from '@/store/modules/cmsUi'
+import { useWorkspaceStore } from '@/store/modules/cmsWorkspace'
 import MonacoEditor from '@/components/MonacoEditor.vue'
 import MonacoDiff from '@/components/MonacoDiff.vue'
-import BaseModal from '@/components/BaseModal.vue'
 import { analyzeTypeScriptConfig } from '@/monaco/setup'
 
 interface Diagnostic {
@@ -35,10 +30,11 @@ interface Diagnostic {
 
 const ui = useUiStore()
 const ws = useWorkspaceStore()
+const router = useRouter()
 
 const files = [
-  { key: 'valaxy.config.ts', label: 'valaxy.config.ts', desc: '框架 / 主题 / 插件配置', icon: FileCode2 },
-  { key: 'site.config.ts', label: 'site.config.ts', desc: '站点信息配置', icon: FileCode2 },
+  { key: 'valaxy.config.ts', label: 'valaxy.config.ts', desc: '框架 / 主题 / 插件配置', icon: Document },
+  { key: 'site.config.ts', label: 'site.config.ts', desc: '站点信息配置', icon: Document },
 ]
 const locked = [
   { path: '.github/workflows', desc: '防 CI 提权链' },
@@ -197,6 +193,10 @@ async function switchFile(key: string) {
   await loadFile(key)
 }
 
+function onFileChange(value: string | number | boolean) {
+  switchFile(String(value))
+}
+
 async function discardChanges() {
   if (!hasDraft.value && !dirty.value) return
   const ok = await ui.confirm({
@@ -269,77 +269,85 @@ watch(content, () => {
 </script>
 
 <template>
-  <div>
-    <div class="page-head">
-      <div>
-        <h1>站点配置（TS 源码）</h1>
-        <p>Valaxy 配置是 TypeScript，属 Tier 2：源码编辑 + 本地类型提示 + 服务端二次语法校验，不做表单改写。</p>
-        <div class="page-spec">A-05 · DRR-11 · L-11 · 提交后由 Webhook 回传构建结果</div>
+  <div class="cms-page">
+    <div class="cms-page-head">
+      <div class="cms-page-head__main">
+        <h2 class="cms-page-title">站点配置（TS 源码）</h2>
+        <p class="cms-page-desc">
+          Valaxy 配置是 TypeScript，属 Tier 2：源码编辑 + 本地类型提示 + 服务端二次语法校验，不做表单改写。
+        </p>
+        <p class="cms-muted cms-small" style="margin: 6px 0 0">
+          A-05 · DRR-11 · L-11 · 提交后由 Webhook 回传构建结果
+        </p>
       </div>
-      <div class="page-actions">
-        <button class="btn gho" type="button" :disabled="saving || (!hasDraft && !dirty)" @click="discardChanges">
-          <Undo2 :size="15" /> 放弃修改
-        </button>
-        <button class="btn gho" type="button" :disabled="!hasDraftCovered" @click="showDiff = true">
-          <Columns2 :size="15" /> Diff
-        </button>
-        <button class="btn pri" type="button" :disabled="saving" @click="saveNow(true)">
-          <LoaderCircle v-if="saving" :size="15" class="spin" /><Save v-else :size="15" /> 保存到草稿集
-        </button>
+      <div class="cms-page-actions">
+        <el-button :icon="RefreshLeft" :disabled="saving || (!hasDraft && !dirty)" @click="discardChanges">
+          放弃修改
+        </el-button>
+        <el-button :icon="Operation" :disabled="!hasDraftCovered" @click="showDiff = true">Diff</el-button>
+        <el-button
+          type="primary"
+          :icon="DocumentChecked"
+          :loading="saving"
+          :disabled="saving"
+          @click="saveNow(true)"
+        >
+          保存到草稿集
+        </el-button>
       </div>
     </div>
 
-    <div class="alert b">
-      <Info :size="18" class="ico" />
-      <div>
-        <b>编辑范围说明</b>
-        语法与基础类型检查在浏览器内即时进行，但 <b style="display: inline">「编辑器无报错」不等于「Valaxy 构建成功」</b>。最终结果以部署记录中的 Webhook 回传为准，失败可一键回滚。
+    <el-alert type="info" title="编辑范围说明" :closable="false" show-icon>
+      语法与基础类型检查在浏览器内即时进行，但「编辑器无报错」不等于「Valaxy 构建成功」。最终结果以部署记录中的
+      Webhook 回传为准；部署由 Makers 控制，失败请到 Makers 控制台查看和处理。
+    </el-alert>
+
+    <el-segmented
+      class="config-tabs"
+      :model-value="currentKey"
+      :options="files"
+      :props="{ value: 'key', label: 'label' }"
+      @change="onFileChange"
+    >
+      <template #default="{ item }">
+        <span class="config-tab">
+          <el-icon><component :is="item.icon" /></el-icon>
+          <span class="cms-mono">{{ item.label }}</span>
+          <span class="config-tab-desc">{{ item.desc }}</span>
+        </span>
+      </template>
+    </el-segmented>
+
+    <el-alert v-if="loadError" type="error" title="配置无法读取" :closable="false" show-icon>
+      <div class="cms-row cms-row--between">
+        <span>{{ loadError }}</span>
+        <el-button size="small" :icon="Refresh" @click="loadFile(currentKey)">重试</el-button>
       </div>
-    </div>
-
-    <div class="config-tabs">
-      <button
-        v-for="file in files"
-        :key="file.key"
-        type="button"
-        class="config-tab"
-        :class="{ on: currentKey === file.key }"
-        @click="switchFile(file.key)"
-      >
-        <component :is="file.icon" :size="15" />
-        <span class="mono">{{ file.label }}</span>
-        <span class="config-tab-desc">{{ file.desc }}</span>
-      </button>
-    </div>
-
-    <div v-if="loadError" class="alert r">
-      <TriangleAlert :size="18" class="ico" />
-      <div><b>配置无法读取</b> {{ loadError }}</div>
-      <button class="btn sm gho" type="button" style="margin-left: auto" @click="loadFile(currentKey)">
-        <RefreshCw :size="14" /> 重试
-      </button>
-    </div>
-    <div v-if="saveError" class="alert r">
-      <TriangleAlert :size="18" class="ico" />
-      <div><b>保存失败</b> {{ saveError }}</div>
-    </div>
+    </el-alert>
+    <el-alert v-if="saveError" type="error" title="保存失败" :closable="false" show-icon>
+      {{ saveError }}
+    </el-alert>
 
     <div class="config-layout">
-      <div class="config-main">
-        <div class="code-card">
+      <div class="config-main cms-stack">
+        <el-card shadow="never" class="code-card" :body-style="{ padding: '0' }">
           <div class="code-bar">
-            <div class="code-file"><Code2 :size="15" /> <span class="mono">{{ currentKey }}</span></div>
+            <div class="code-file">
+              <el-icon><Document /></el-icon>
+              <span class="cms-mono">{{ currentKey }}</span>
+            </div>
             <div class="code-bar-right">
               <span>TypeScript</span>
               <span>·</span>
-              <span>baseSha <b class="mono">{{ baseSha ? baseSha.slice(0, 7) : 'new' }}</b></span>
+              <span>baseSha <b class="cms-mono">{{ baseSha ? baseSha.slice(0, 7) : 'new' }}</b></span>
               <span>·</span>
               <span>{{ lineCount }} 行</span>
-              <button class="bar-btn" type="button" @click="saveNow(true)"><ShieldCheck :size="13" /> 保存并校验</button>
+              <el-button size="small" :icon="CircleCheck" @click="saveNow(true)">保存并校验</el-button>
             </div>
           </div>
-          <div v-if="loading" class="loading-block" style="background: #1e1e1e; color: #9b9b9b">
-            <span class="spinner" /> 加载配置…
+          <div v-if="loading" class="code-loading">
+            <el-icon class="is-loading"><Loading /></el-icon>
+            <span>加载配置…</span>
           </div>
           <MonacoEditor
             v-else
@@ -351,93 +359,134 @@ watch(content, () => {
             @save="saveNow(true)"
           />
           <div class="lint-bar">
-            <button class="lint-chip" :class="{ err: liveErrors.length }" type="button" @click="showDiagnostics = true">
-              <TriangleAlert :size="13" />
+            <el-button
+              link
+              :type="liveErrors.length ? 'danger' : 'success'"
+              size="small"
+              :icon="Warning"
+              @click="showDiagnostics = true"
+            >
               {{ liveErrors.length ? `${liveErrors.length} 处类型/语法错误` : '编辑器诊断无 error' }}
-            </button>
-            <span class="lint-chip warning"><TriangleAlert :size="13" /> {{ liveWarnings.length }} 处 warning</span>
-            <span class="lint-chip info"><Sparkles :size="13" /> 已注入 Valaxy / theme-yun 类型</span>
-            <span class="spacer" />
-            <span class="lint-note">语法检查通过 ≠ 构建成功，最终以部署结果为准</span>
+            </el-button>
+            <el-tag size="small" type="warning" effect="plain" round>
+              <el-icon><Warning /></el-icon>
+              {{ liveWarnings.length }} 处 warning
+            </el-tag>
+            <el-tag size="small" type="success" effect="plain" round>
+              <el-icon><MagicStick /></el-icon>
+              已注入 Valaxy / theme-yun 类型
+            </el-tag>
+            <span class="cms-grow" />
+            <span class="cms-muted cms-small lint-note">语法检查通过 ≠ 构建成功，最终以部署结果为准</span>
           </div>
-        </div>
+        </el-card>
 
-        <div v-if="errorsForDisplay.length" class="diagnostic-list">
-          <div class="diag-head">
-            <TriangleAlert :size="15" /> 诊断（{{ errorsForDisplay.length }}）
-            <span class="spacer" />
-            <span class="small muted">来自 {{ dirty ? 'Monaco TypeScript worker' : '草稿集诊断（Monaco 类型 + 服务端语法）' }}</span>
-          </div>
-          <div v-for="(item, index) in errorsForDisplay.slice(0, 6)" :key="`${item.line}-${index}`" class="diag-item">
-            <span class="diag-loc mono">{{ item.line ? `L${item.line}:${item.column || 1}` : '—' }}</span>
+        <el-card v-if="errorsForDisplay.length" shadow="never">
+          <template #header>
+            <div class="cms-card-header">
+              <el-icon color="var(--el-color-danger)"><Warning /></el-icon>
+              <span>诊断（{{ errorsForDisplay.length }}）</span>
+              <span class="cms-grow" />
+              <span class="cms-muted cms-small">
+                来自 {{ dirty ? 'Monaco TypeScript worker' : '草稿集诊断（Monaco 类型 + 服务端语法）' }}
+              </span>
+            </div>
+          </template>
+          <div
+            v-for="(item, index) in errorsForDisplay.slice(0, 6)"
+            :key="`${item.line}-${index}`"
+            class="diag-item"
+          >
+            <span class="diag-loc cms-mono">{{ item.line ? `L${item.line}:${item.column || 1}` : '—' }}</span>
             <span class="diag-msg">{{ item.message }}</span>
-            <span v-if="item.code" class="tag n mono">{{ item.code }}</span>
+            <el-tag v-if="item.code" type="info" size="small" effect="plain">
+              <span class="cms-mono">{{ item.code }}</span>
+            </el-tag>
           </div>
-          <div v-if="errorsForDisplay.length > 6" class="small muted" style="padding-top: 6px">
+          <div v-if="errorsForDisplay.length > 6" class="cms-muted cms-small" style="padding-top: 6px">
             还有 {{ errorsForDisplay.length - 6 }} 条诊断未显示。
           </div>
-        </div>
+        </el-card>
 
-        <div class="config-note">
-          <Info :size="15" />
-          <span>保存只写入草稿集；提交时任一配置诊断未通过（L-11）都会阻断整个草稿集。部署失败后可在部署记录一键 revert。</span>
-        </div>
+        <el-alert type="info" title="保存说明" :closable="false" show-icon>
+          保存只写入草稿集；提交时任一配置诊断未通过（L-11）都会阻断整个草稿集。部署由 Makers 控制，失败请到部署记录查看状态并前往 Makers 控制台处理。
+        </el-alert>
       </div>
 
       <aside class="config-side">
-        <div class="card compact side-card">
-          <div class="card-head" style="margin-bottom: 12px"><FileJson :size="17" class="ico" /> 配置文件清单</div>
-          <div class="file-list">
-            <button type="button" class="file-row" :class="{ on: currentKey === 'valaxy.config.ts' }" @click="switchFile('valaxy.config.ts')">
-              <FileCode2 :size="15" />
-              <span class="mono">valaxy.config.ts</span>
-              <span class="tag p">源码</span>
-            </button>
-            <button type="button" class="file-row" :class="{ on: currentKey === 'site.config.ts' }" @click="switchFile('site.config.ts')">
-              <FileCode2 :size="15" />
-              <span class="mono">site.config.ts</span>
-              <span class="tag p">源码</span>
-            </button>
-            <div v-for="item in locked" :key="item.path" class="file-row locked" :title="item.desc">
-              <Lock :size="14" />
-              <span class="mono">{{ item.path }}</span>
-              <span class="tag n">禁改</span>
+        <el-card shadow="never" class="side-card" :body-style="{ padding: '12px' }">
+          <template #header>
+            <div class="cms-card-header">
+              <el-icon><Document /></el-icon>
+              <span>配置文件清单</span>
             </div>
-            <RouterLink to="/schema" class="file-row">
-              <FileJson :size="15" />
-              <span class="mono">schema/frontmatter.yaml</span>
-              <span class="tag g">表单</span>
-            </RouterLink>
+          </template>
+          <div class="file-list">
+            <el-button
+              v-for="file in files"
+              :key="file.key"
+              text
+              class="file-row"
+              :class="{ on: currentKey === file.key }"
+              @click="switchFile(file.key)"
+            >
+              <el-icon><component :is="file.icon" /></el-icon>
+              <span class="cms-mono file-row__name">{{ file.label }}</span>
+              <el-tag type="primary" size="small" effect="plain">源码</el-tag>
+            </el-button>
+            <div v-for="item in locked" :key="item.path" class="file-row locked" :title="item.desc">
+              <el-icon><Lock /></el-icon>
+              <span class="cms-mono file-row__name">{{ item.path }}</span>
+              <el-tag type="info" size="small" effect="plain">禁改</el-tag>
+            </div>
+            <el-button text class="file-row" @click="router.push('/schema')">
+              <el-icon><Document /></el-icon>
+              <span class="cms-mono file-row__name">schema/frontmatter.yaml</span>
+              <el-tag type="success" size="small" effect="plain">表单</el-tag>
+            </el-button>
           </div>
-          <div class="tip mt3">禁改清单来自安全要求：防止通过改仓库触发前台 CI 执行恶意代码。</div>
-        </div>
+          <p class="cms-muted cms-small cms-mt" style="margin-bottom: 0">
+            禁改清单来自安全要求：防止通过改仓库触发前台 CI 执行恶意代码。
+          </p>
+        </el-card>
 
-        <div class="card compact side-card">
-          <div class="card-head" style="margin-bottom: 10px"><ShieldCheck :size="17" class="ico" /> 提交门禁</div>
+        <el-card shadow="never" class="side-card" :body-style="{ padding: '12px' }">
+          <template #header>
+            <div class="cms-card-header">
+              <el-icon><CircleCheck /></el-icon>
+              <span>提交门禁</span>
+            </div>
+          </template>
           <ul class="gate-list">
             <li>
-              <span class="tag" :class="errorCount ? 'r' : 'g'">{{ errorCount ? '阻断' : '通过' }}</span>
+              <el-tag size="small" :type="errorCount ? 'danger' : 'success'">
+                {{ errorCount ? '阻断' : '通过' }}
+              </el-tag>
               <div>
                 L-11 TS 诊断
                 <span class="gate-sub">{{ errorCount ? `${errorCount} 个 error` : '无 error' }}</span>
               </div>
             </li>
             <li>
-              <span class="tag" :class="hasDraft ? 'g' : 'n'">{{ hasDraft ? '已入草稿' : '未入草稿' }}</span>
+              <el-tag size="small" :type="hasDraft ? 'success' : 'info'" effect="plain">
+                {{ hasDraft ? '已入草稿' : '未入草稿' }}
+              </el-tag>
               <div>
                 草稿集
                 <span class="gate-sub">{{ hasDraft ? '保存后等待提交' : '编辑后自动进入' }}</span>
               </div>
             </li>
             <li>
-              <span class="tag b">baseSha</span>
+              <el-tag size="small" type="primary" effect="plain">baseSha</el-tag>
               <div>
                 远端 blob
-                <span class="gate-sub mono">{{ baseSha ? baseSha.slice(0, 12) : '尚未创建' }}</span>
+                <span class="gate-sub cms-mono">{{ baseSha ? baseSha.slice(0, 12) : '尚未创建' }}</span>
               </div>
             </li>
             <li>
-              <span class="tag" :class="dirty ? 'o' : 'g'">{{ dirty ? '保存中' : '已同步' }}</span>
+              <el-tag size="small" :type="dirty ? 'warning' : 'success'">
+                {{ dirty ? '保存中' : '已同步' }}
+              </el-tag>
               <div>
                 保存状态
                 <span class="gate-sub">{{ saveStateMeta.label }}</span>
@@ -445,81 +494,90 @@ watch(content, () => {
             </li>
           </ul>
           <div class="save-block">
-            <span class="save-state" :class="saveStateMeta.cls">
-              <LoaderCircle v-if="saving" :size="13" class="spin" />
-              <CircleCheck v-else-if="saveStateMeta.cls === 'g'" :size="13" />
-              <TriangleAlert v-else :size="13" />
-              {{ saveStateMeta.label }}
+            <el-tag
+              size="small"
+              round
+              :type="saveStateMeta.cls === 'g' ? 'success' : saveStateMeta.cls === 'r' ? 'danger' : 'warning'"
+            >
+              <el-icon v-if="saving" class="is-loading"><Loading /></el-icon>
+              <el-icon v-else-if="saveStateMeta.cls === 'g'"><CircleCheck /></el-icon>
+              <el-icon v-else><Warning /></el-icon>
+              <span style="margin-left: 4px">{{ saveStateMeta.label }}</span>
+            </el-tag>
+            <span v-if="lastSavedAt" class="cms-muted cms-small">
+              {{ lastSavedAt.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) }}
             </span>
-            <span v-if="lastSavedAt" class="small muted">{{ lastSavedAt.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) }}</span>
           </div>
-          <div class="tip mt3">自动保存：停止输入约 1 秒后写入草稿集。修改 valaxy.config.ts 只改对应字段，不改其他文件。</div>
-        </div>
+          <p class="cms-muted cms-small cms-mt" style="margin-bottom: 0">
+            自动保存：停止输入约 1 秒后写入草稿集。修改 valaxy.config.ts 只改对应字段，不改其他文件。
+          </p>
+        </el-card>
       </aside>
     </div>
 
-    <BaseModal :open="showDiff" title="配置 Diff" wide @close="showDiff = false">
-      <template #icon><Columns2 :size="18" style="color: var(--theme)" /></template>
-      <div class="small muted" style="margin-bottom: 10px">仓库版本（baseSha {{ baseSha ? baseSha.slice(0, 7) : '—' }}） → 当前草稿</div>
+    <el-dialog
+      v-model="showDiff"
+      title="配置 Diff"
+      width="min(880px, 94vw)"
+      append-to-body
+      destroy-on-close
+      align-center
+      class="cms-dialog"
+    >
+      <div class="cms-small cms-muted" style="margin-bottom: 10px">
+        仓库版本（baseSha {{ baseSha ? baseSha.slice(0, 7) : '—' }}） → 当前草稿
+      </div>
       <MonacoDiff :original="baseContent" :modified="content" language="typescript" height="560px" />
       <template #footer>
-        <button class="btn gho" type="button" @click="showDiff = false">关闭</button>
+        <el-button @click="showDiff = false">关闭</el-button>
       </template>
-    </BaseModal>
+    </el-dialog>
 
-    <BaseModal :open="showDiagnostics" title="诊断详情" wide @close="showDiagnostics = false">
-      <template #icon><ShieldCheck :size="18" style="color: var(--theme)" /></template>
-      <div v-if="!errorsForDisplay.length" class="alert g" style="margin: 0">
-        <CircleCheck :size="18" class="ico" />
-        <div><b>没有诊断错误</b> 这只说明语法与已注入的本地类型检查通过；Valaxy 主题/插件的真实构建仍以部署结果为准。</div>
-      </div>
-      <div v-else class="diagnostic-list" style="margin-top: 0">
+    <el-dialog
+      v-model="showDiagnostics"
+      title="诊断详情"
+      width="min(880px, 94vw)"
+      append-to-body
+      destroy-on-close
+      align-center
+      class="cms-dialog"
+    >
+      <el-alert v-if="!errorsForDisplay.length" type="success" title="没有诊断错误" :closable="false" show-icon>
+        这只说明语法与已注入的本地类型检查通过；Valaxy 主题/插件的真实构建仍以部署结果为准。
+      </el-alert>
+      <div v-else class="diag-list">
         <div v-for="(item, index) in errorsForDisplay" :key="index" class="diag-item">
-          <span class="diag-loc mono">{{ item.line ? `L${item.line}:${item.column || 1}` : '—' }}</span>
+          <span class="diag-loc cms-mono">{{ item.line ? `L${item.line}:${item.column || 1}` : '—' }}</span>
           <span class="diag-msg">{{ item.message }}</span>
-          <span v-if="item.code" class="tag n mono">{{ item.code }}</span>
+          <el-tag v-if="item.code" type="info" size="small" effect="plain">
+            <span class="cms-mono">{{ item.code }}</span>
+          </el-tag>
         </div>
       </div>
       <template #footer>
-        <button class="btn gho" type="button" @click="showDiagnostics = false">关闭</button>
+        <el-button @click="showDiagnostics = false">关闭</el-button>
       </template>
-    </BaseModal>
+    </el-dialog>
   </div>
 </template>
 
 <style scoped>
 .config-tabs {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 14px;
-  flex-wrap: wrap;
+  align-self: flex-start;
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .config-tab {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: #fff;
-  color: var(--text2);
-  font-size: 12px;
-}
-
-.config-tab.on {
-  border-color: var(--theme);
-  background: var(--theme-light);
-  color: var(--theme);
+  white-space: nowrap;
 }
 
 .config-tab-desc {
-  color: var(--text3);
-  font-size: 11px;
-}
-
-.config-tab.on .config-tab-desc {
-  color: #6573c7;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
 }
 
 .config-layout {
@@ -534,22 +592,20 @@ watch(content, () => {
 }
 
 .code-card {
-  background: #1e1e1e;
-  border-radius: var(--r-lg);
   overflow: hidden;
-  box-shadow: var(--shadow);
 }
 
 .code-bar {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 36px;
-  padding: 0 12px;
+  min-height: 40px;
+  padding: 4px 12px;
   background: #252526;
   border-bottom: 1px solid #333;
   color: #9b9b9b;
-  font-size: 11.5px;
+  font-size: 12px;
+  flex-wrap: wrap;
 }
 
 .code-file {
@@ -573,79 +629,33 @@ watch(content, () => {
   font-weight: 400;
 }
 
-.bar-btn {
-  display: inline-flex;
+.code-loading {
+  display: flex;
   align-items: center;
-  gap: 4px;
-  border: 1px solid #3c3c3c;
-  background: #2d2d2d;
-  color: #c5c5c5;
-  border-radius: 5px;
-  font-size: 11px;
-  padding: 3px 8px;
-}
-
-.bar-btn:hover {
-  border-color: #5663ff;
-  color: #fff;
+  justify-content: center;
+  gap: 8px;
+  min-height: 610px;
+  background: #1e1e1e;
+  color: #9b9b9b;
+  font-size: 13px;
 }
 
 .lint-bar {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 34px;
+  gap: 8px;
+  min-height: 40px;
   padding: 6px 12px;
-  background: #1b1b1b;
-  border-top: 1px solid #333;
-  color: #9d9d9d;
-  font-size: 11px;
+  border-top: 1px solid var(--el-border-color-lighter);
   flex-wrap: wrap;
 }
 
-.lint-chip {
-  display: inline-flex;
-  align-items: center;
+.lint-bar .el-tag {
   gap: 4px;
-  border: 0;
-  background: transparent;
-  color: #9d9d9d;
-  font-size: 11px;
-  padding: 0;
-}
-
-.lint-chip.err {
-  color: #ff8a80;
-}
-
-.lint-chip.warning {
-  color: #e6b450;
-}
-
-.lint-chip.info {
-  color: #6fbf8a;
 }
 
 .lint-note {
-  color: #7f7f7f;
-}
-
-.diagnostic-list {
-  margin-top: 14px;
-  background: #fff;
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  padding: 12px 14px;
-  font-size: 12px;
-}
-
-.diag-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--error);
-  font-weight: 500;
-  margin-bottom: 7px;
+  white-space: nowrap;
 }
 
 .diag-item {
@@ -653,37 +663,37 @@ watch(content, () => {
   align-items: flex-start;
   gap: 8px;
   padding: 7px 0;
-  border-top: 1px dashed var(--border-soft);
+  border-top: 1px dashed var(--el-border-color-lighter);
   line-height: 1.5;
+  font-size: 12px;
+}
+
+.diag-item:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.diag-item:last-child {
+  padding-bottom: 0;
 }
 
 .diag-loc {
-  color: var(--error);
+  color: var(--el-color-danger);
   flex-shrink: 0;
   min-width: 46px;
 }
 
 .diag-msg {
   flex: 1;
-  color: var(--text2);
+  color: var(--el-text-color-regular);
   word-break: break-word;
   white-space: pre-wrap;
-}
-
-.config-note {
-  display: flex;
-  gap: 7px;
-  align-items: flex-start;
-  margin-top: 12px;
-  font-size: 11.5px;
-  color: var(--text3);
-  line-height: 1.6;
 }
 
 .config-side {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
   min-width: 0;
 }
 
@@ -701,29 +711,45 @@ watch(content, () => {
   display: flex;
   align-items: center;
   gap: 7px;
-  border: 0;
-  background: transparent;
-  padding: 7px 6px;
-  border-radius: 6px;
-  font-size: 11.5px;
-  color: var(--text2);
-  text-align: left;
   width: 100%;
+  height: auto;
+  margin: 0;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 6px;
+  justify-content: flex-start;
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+  text-align: left;
 }
 
-.file-row span:nth-child(2) {
-  flex: 1;
+.file-row + .file-row {
+  margin-left: 0;
+}
+
+.file-row :deep(> span) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.file-row .file-row__name {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .file-row:hover {
-  background: var(--bg);
+  background: var(--el-fill-color-light);
 }
 
 .file-row.on {
-  background: var(--theme-light);
-  color: var(--theme);
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
 }
 
 .file-row.locked {
@@ -737,6 +763,8 @@ watch(content, () => {
 
 .gate-list {
   list-style: none;
+  margin: 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
   gap: 11px;
@@ -747,7 +775,7 @@ watch(content, () => {
   gap: 8px;
   align-items: flex-start;
   font-size: 12px;
-  color: var(--text2);
+  color: var(--el-text-color-regular);
 }
 
 .gate-list li > div {
@@ -757,8 +785,8 @@ watch(content, () => {
 }
 
 .gate-sub {
-  font-size: 10.5px;
-  color: var(--text3);
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 
 .save-block {
@@ -767,38 +795,8 @@ watch(content, () => {
   gap: 8px;
   margin-top: 14px;
   padding-top: 12px;
-  border-top: 1px solid var(--border-soft);
-}
-
-.save-state {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  padding: 3px 8px;
-  border-radius: 14px;
-  background: var(--bg);
-  color: var(--text2);
-  white-space: nowrap;
-}
-
-.save-state.g {
-  background: var(--success-bg);
-  color: #07841f;
-}
-
-.save-state.o {
-  background: var(--warning-bg);
-  color: #a25b00;
-}
-
-.save-state.r {
-  background: var(--error-bg);
-  color: #cb272d;
-}
-
-.spin {
-  animation: spin 0.8s linear infinite;
+  border-top: 1px solid var(--el-border-color-lighter);
+  flex-wrap: wrap;
 }
 
 @media (max-width: 1000px) {
@@ -813,6 +811,10 @@ watch(content, () => {
   }
 
   .lint-note {
+    display: none;
+  }
+
+  .config-tab-desc {
     display: none;
   }
 }

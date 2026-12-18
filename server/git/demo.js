@@ -123,47 +123,6 @@ export class DemoRepo {
     }
   }
 
-  async getCommit(sha) {
-    const commit = this.commits.get(sha)
-    if (!commit) throw new HttpError(404, 'COMMIT_NOT_FOUND', `未找到 commit ${sha}`)
-    return commit
-  }
-
-  async revertCommit(sha) {
-    const target = this.commits.get(sha)
-    if (!target) throw new HttpError(404, 'COMMIT_NOT_FOUND', `未找到 commit ${sha}`)
-    if (!target.parent) throw new HttpError(409, 'REVERT_ROOT', '初始提交无法回滚')
-    const parentSnapshot = this.snapshots.get(target.parent)
-    if (!parentSnapshot) throw new HttpError(409, 'REVERT_UNAVAILABLE', '缺少父提交快照，无法回滚')
-
-    // 如果目标提交之后的提交也改了同一个文件，则拒绝一键回滚，避免覆盖后续改动。
-    const later = []
-    let cursor = this.headSha
-    while (cursor && cursor !== sha) {
-      const commit = this.commits.get(cursor)
-      if (!commit) break
-      later.push(commit)
-      cursor = commit.parent
-    }
-    const targetFiles = new Set((target.files || []).concat((target.changes || []).map((c) => c.path)))
-    for (const commit of later) {
-      const overlap = (commit.files || []).filter((path) => targetFiles.has(path))
-      if (overlap.length) {
-        throw new HttpError(409, 'REVERT_CONFLICT', `提交 ${sha.slice(0, 7)} 之后的提交也修改了 ${overlap.join('、')}，请手动解决冲突`)
-      }
-    }
-
-    const changes = []
-    for (const change of target.changes || []) {
-      if (parentSnapshot.has(change.path)) {
-        changes.push({ path: change.path, content: parentSnapshot.get(change.path) })
-      } else {
-        changes.push({ path: change.path, delete: true })
-      }
-    }
-    if (!changes.length) throw new HttpError(409, 'REVERT_EMPTY', '该 commit 没有可回滚的文件变更')
-    return this.writeCommit({ message: `Revert "${target.message || target.sha}"`, changes })
-  }
 }
 
 export function createEmptyDemoRepo() {

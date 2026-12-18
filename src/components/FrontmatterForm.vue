@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
-import { Image as ImageIcon, X } from 'lucide-vue-next'
+import { Picture } from '@element-plus/icons-vue'
 import TagInput from './TagInput.vue'
 import MediaPickerDialog from './MediaPickerDialog.vue'
-import { useUiStore } from '@/stores/ui'
-import { formatBytes } from '@/api/client'
+import { useUiStore } from '@/store/modules/cmsUi'
 
 export interface ContractField {
   name: string
@@ -64,6 +63,13 @@ function stringValue(field: ContractField): string {
   return String(value)
 }
 
+function numberValue(field: ContractField): number | undefined {
+  const value = valueOf(field)
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) return Number(value)
+  return undefined
+}
+
 function arrayValue(field: ContractField): string[] {
   const value = valueOf(field)
   if (Array.isArray(value)) return value.map(String)
@@ -104,14 +110,18 @@ function setArray(name: string, value: string[]) {
   updateField(name, value)
 }
 
-function setBoolean(name: string, event: Event) {
-  updateField(name, (event.target as HTMLInputElement).checked)
+function setBoolean(name: string, value: boolean | string | number) {
+  updateField(name, Boolean(value))
 }
 
-function setJson(field: ContractField, event: Event) {
-  const raw = (event.target as HTMLTextAreaElement).value
+function setNumber(name: string, value: number | null | undefined) {
+  updateField(name, typeof value === 'number' && Number.isFinite(value) ? value : null)
+}
+
+function setJson(field: ContractField, raw: string | number) {
+  const text = String(raw)
   try {
-    const parsed = JSON.parse(raw)
+    const parsed = JSON.parse(text)
     jsonErrors[field.name] = ''
     updateField(field.name, parsed)
   } catch (error) {
@@ -128,32 +138,22 @@ const coverValue = computed<any>(() => {
 })
 
 function chooseCover(media: any) {
-  updateField('cover', {
-    src: media.publicUrl,
-    width: media.width,
-    height: media.height,
-    alt: media.alt || media.originalName?.replace(/\.[^.]+$/, '') || '',
-  })
+  // Valaxy 1.0 的 cover 只接受单个图片 URL 字符串（写成 {src,...} 对象会让构建失败）。
+  updateField('cover', media.publicUrl)
   showMediaPicker.value = false
   ui.toast('已设置封面')
 }
 
-function setCoverAlt(alt: string) {
-  updateField('cover', { ...(coverValue.value || {}), alt })
+function setCoverUrl(value: string) {
+  const url = value.trim()
+  updateField('cover', url || null)
 }
 
 function clearCover() {
   clearField('cover')
 }
 
-const visibleFields = computed(() =>
-  props.fields.filter((field) => field.name !== 'draft' && !(field.name === 'cover' && field.type === 'object')),
-)
-
-function inputType(field: ContractField) {
-  if (field.type === 'number') return 'number'
-  return 'text'
-}
+const visibleFields = computed(() => props.fields.filter((field) => field.name !== 'draft' && field.name !== 'cover'))
 
 function charCountLabel(field: ContractField) {
   const value = valueOf(field)
@@ -171,54 +171,77 @@ function invalidTokens(fieldName: string, list: string[]): string[] {
 </script>
 
 <template>
-  <div class="frontmatter-form">
-    <div v-for="field in visibleFields" :key="field.name" class="field" :class="{ 'has-error': errorFor(field.name) }">
-      <label :for="`fm-${field.name}`">
-        {{ field.label }}
-        <span v-if="field.required" class="req">*</span>
-        <span v-if="field.name === 'title' && field.max" class="field-max">{{ stringValue(field).length }}/{{ field.max }}</span>
-      </label>
+  <el-form class="frontmatter-form" label-position="top" @submit.prevent>
+    <el-form-item
+      v-for="field in visibleFields"
+      :key="field.name"
+      :label="field.label"
+      :required="field.required"
+      :error="errorFor(field.name)?.message"
+      class="fm-item"
+    >
+      <template #label>
+        <span class="fm-label">
+          <span>{{ field.label }}</span>
+          <span v-if="field.name === 'title' && field.max" class="fm-label__count">
+            {{ stringValue(field).length }}/{{ field.max }}
+          </span>
+        </span>
+      </template>
 
-      <!-- title / slug / date / string -->
+      <!-- status（含草稿开关） -->
       <template v-if="field.name === 'status'">
-        <div class="status-row">
-          <select
+        <div class="fm-status-row">
+          <el-select
             :id="`fm-${field.name}`"
-            class="inp"
-            :value="stringValue(field)"
+            :model-value="stringValue(field)"
+            class="fm-status-row__select"
+            placeholder="请选择状态"
             :disabled="disabled"
-            @change="setStatus(($event.target as HTMLSelectElement).value)"
+            @change="setStatus(String($event || ''))"
           >
-            <option disabled value="">请选择状态</option>
-            <option v-for="value in field.values || []" :key="value" :value="value">{{ value }}</option>
-          </select>
-          <label v-if="draftToggleAvailable" class="check-inline">
-            <input type="checkbox" :checked="isDraft" :disabled="disabled" @change="toggleDraft(($event.target as HTMLInputElement).checked)" />
+            <el-option v-for="value in field.values || []" :key="value" :label="value" :value="value" />
+          </el-select>
+          <el-checkbox
+            v-if="draftToggleAvailable"
+            :model-value="isDraft"
+            :disabled="disabled"
+            @change="toggleDraft(Boolean($event))"
+          >
             草稿 draft
-          </label>
+          </el-checkbox>
         </div>
       </template>
 
+      <!-- enum -->
       <template v-else-if="field.type === 'enum'">
-        <select
+        <el-select
           :id="`fm-${field.name}`"
-          class="inp"
-          :value="stringValue(field)"
+          :model-value="stringValue(field)"
+          class="cms-w-full"
+          placeholder="未设置"
           :disabled="disabled"
-          @change="updateField(field.name, ($event.target as HTMLSelectElement).value || null)"
+          @change="updateField(field.name, $event || null)"
         >
-          <option value="">未设置</option>
-          <option v-for="value in field.values || []" :key="value" :value="value">{{ value }}</option>
-        </select>
+          <el-option label="未设置" value="" />
+          <el-option v-for="value in field.values || []" :key="value" :label="value" :value="value" />
+        </el-select>
       </template>
 
+      <!-- boolean -->
       <template v-else-if="field.type === 'boolean'">
-        <label class="check-inline">
-          <input type="checkbox" :checked="boolValue(field)" :disabled="disabled" @change="setBoolean(field.name, $event)" />
-          启用
-        </label>
+        <div class="fm-switch-row">
+          <el-switch
+            :id="`fm-${field.name}`"
+            :model-value="boolValue(field)"
+            :disabled="disabled"
+            @change="setBoolean(field.name, $event)"
+          />
+          <span class="fm-switch-row__label">启用</span>
+        </div>
       </template>
 
+      <!-- string[] -->
       <template v-else-if="field.type === 'string[]'">
         <TagInput
           :model-value="arrayValue(field)"
@@ -227,93 +250,113 @@ function invalidTokens(fieldName: string, list: string[]): string[] {
           :disabled="disabled"
           @update:model-value="setArray(field.name, $event)"
         />
-        <div v-if="invalidTokens(field.name, arrayValue(field)).length" class="tip err">
+        <div v-if="invalidTokens(field.name, arrayValue(field)).length" class="fm-msg fm-msg--error">
           {{ invalidTokens(field.name, arrayValue(field)).join('、') }} 不在受控词表中；提交会被 L-06 阻断
         </div>
       </template>
 
+      <!-- object -->
       <template v-else-if="field.type === 'object'">
-        <textarea
+        <el-input
           :id="`fm-${field.name}`"
-          class="inp mono"
-          rows="3"
-          :value="JSON.stringify(valueOf(field) ?? {}, null, 2)"
+          type="textarea"
+          :rows="4"
+          :model-value="JSON.stringify(valueOf(field) ?? {}, null, 2)"
           :disabled="disabled"
+          class="fm-json cms-w-full"
           @change="setJson(field, $event)"
         />
-        <div v-if="jsonErrors[field.name]" class="tip err">{{ jsonErrors[field.name] }}</div>
+        <div v-if="jsonErrors[field.name]" class="fm-msg fm-msg--error">{{ jsonErrors[field.name] }}</div>
       </template>
 
+      <!-- description / text -->
       <template v-else-if="field.name === 'description' || field.type === 'text'">
-        <textarea
+        <el-input
           :id="`fm-${field.name}`"
-          class="inp"
+          type="textarea"
           :rows="field.name === 'description' ? 3 : 2"
-          :value="stringValue(field)"
+          :model-value="stringValue(field)"
           :disabled="disabled"
-          @input="updateField(field.name, ($event.target as HTMLTextAreaElement).value)"
+          class="cms-w-full"
+          @input="updateField(field.name, $event)"
         />
-        <div v-if="field.name === 'description'" class="tip" :class="{ err: stringValue(field).length > (field.max || 160) }">
+        <div
+          v-if="field.name === 'description'"
+          class="fm-msg"
+          :class="{ 'fm-msg--error': stringValue(field).length > (field.max || 160) }"
+        >
           {{ charCountLabel(field) }}
         </div>
       </template>
 
-      <template v-else>
-        <input
+      <!-- number -->
+      <template v-else-if="field.type === 'number'">
+        <el-input-number
           :id="`fm-${field.name}`"
-          class="inp"
-          :class="{ mono: field.name === 'slug' || field.name === 'date' }"
-          :type="inputType(field)"
-          :value="stringValue(field)"
+          :model-value="numberValue(field)"
           :disabled="disabled"
-          :placeholder="field.name === 'date' ? 'YYYY-MM-DD HH:mm' : field.name === 'slug' ? 'kebab-case' : ''"
-          @input="updateField(field.name, field.type === 'number' ? Number(($event.target as HTMLInputElement).value) : ($event.target as HTMLInputElement).value)"
+          controls-position="right"
+          class="fm-number"
+          @update:model-value="setNumber(field.name, $event)"
         />
       </template>
 
-      <div v-if="field.hint" class="tip">{{ field.hint }}</div>
-      <div v-if="warningFor(field.name) && !errorFor(field.name)" class="tip warn">{{ warningFor(field.name)?.message }}</div>
-      <div v-if="errorFor(field.name)" class="tip err">{{ errorFor(field.name)?.message }}</div>
-    </div>
+      <!-- string / date / datetime -->
+      <template v-else>
+        <el-input
+          :id="`fm-${field.name}`"
+          :model-value="stringValue(field)"
+          :disabled="disabled"
+          :placeholder="field.name === 'date' ? 'YYYY-MM-DD HH:mm' : field.name === 'slug' ? 'kebab-case' : ''"
+          :class="{ 'cms-mono': field.name === 'slug' || field.name === 'date' }"
+          @input="updateField(field.name, $event)"
+        />
+      </template>
 
-    <div v-if="draftToggleAvailable && !props.fields.some((field) => field.name === 'status')" class="field">
-      <label class="check-inline">
-        <input type="checkbox" :checked="isDraft" :disabled="disabled" @change="toggleDraft(($event.target as HTMLInputElement).checked)" />
+      <div v-if="field.hint" class="fm-msg">{{ field.hint }}</div>
+      <div v-if="warningFor(field.name) && !errorFor(field.name)" class="fm-msg fm-msg--warn">
+        {{ warningFor(field.name)?.message }}
+      </div>
+    </el-form-item>
+
+    <el-form-item v-if="draftToggleAvailable && !fields.some((field) => field.name === 'status')">
+      <el-checkbox :model-value="isDraft" :disabled="disabled" @change="toggleDraft(Boolean($event))">
         草稿 draft
-      </label>
-    </div>
+      </el-checkbox>
+    </el-form-item>
 
-    <div v-if="coverField" class="field cover-field">
-      <label>封面 cover</label>
-      <div class="cover-preview" :class="{ empty: !coverValue?.src }">
-        <img v-if="coverValue?.src" :src="coverValue.src" :alt="coverValue.alt || '封面'" />
-        <div v-else class="cover-placeholder">
-          <ImageIcon :size="26" />
-          <span>未设置封面</span>
+    <el-form-item v-if="coverField" label="封面 cover" class="fm-cover">
+      <div class="fm-cover__body">
+        <div class="fm-cover__preview" :class="{ 'is-empty': !coverValue?.src }">
+          <img v-if="coverValue?.src" :src="coverValue.src" alt="封面" />
+          <div v-else class="fm-cover__placeholder">
+            <el-icon :size="26"><Picture /></el-icon>
+            <span>未设置封面</span>
+          </div>
+        </div>
+        <div v-if="coverValue?.src" class="fm-cover__meta">
+          <span>来自图片库 / 外部 URL</span>
+        </div>
+        <div class="fm-cover__actions">
+          <el-button size="small" :icon="Picture" :disabled="disabled" @click="showMediaPicker = true">
+            从图片库选
+          </el-button>
+          <el-button v-if="coverValue?.src" size="small" :disabled="disabled" @click="clearCover">清除封面</el-button>
+        </div>
+        <el-input
+          :model-value="coverValue?.src || ''"
+          placeholder="https://... 或 /demo-media/...（单个图片 URL）"
+          :disabled="disabled"
+          clearable
+          class="cms-mt-sm"
+          @update:model-value="setCoverUrl(String($event || ''))"
+        />
+        <div class="fm-msg">
+          封面写入 frontmatter.cover，值是<strong>单个图片 URL 字符串</strong>（Valaxy 1.0 要求）；不要再写成
+          src/width/height/alt 对象，否则构建会报 path.replace is not a function。
         </div>
       </div>
-      <div class="cover-meta" v-if="coverValue">
-        <span v-if="coverValue.width || coverValue.height">{{ coverValue.width || '—' }} × {{ coverValue.height || '—' }}</span>
-        <span v-if="coverValue.src">来自图片库 / 外部 URL</span>
-      </div>
-      <div class="cover-actions">
-        <button class="btn sm gho" type="button" :disabled="disabled" @click="showMediaPicker = true">
-          <ImageIcon :size="15" /> 从图片库选
-        </button>
-        <button v-if="coverValue?.src" class="btn sm gho" type="button" :disabled="disabled" @click="clearCover">
-          清除封面
-        </button>
-      </div>
-      <input
-        v-if="coverValue?.src"
-        class="inp sm mt2"
-        :value="coverValue.alt || ''"
-        placeholder="封面 alt 文本"
-        :disabled="disabled"
-        @input="setCoverAlt(($event.target as HTMLInputElement).value)"
-      />
-      <div class="tip">图片来自 COS，不进入 Git 仓库；封面对象写入 frontmatter.cover。</div>
-    </div>
+    </el-form-item>
 
     <MediaPickerDialog
       :open="showMediaPicker"
@@ -321,100 +364,135 @@ function invalidTokens(fieldName: string, list: string[]): string[] {
       @close="showMediaPicker = false"
       @select="chooseCover"
     />
-  </div>
+  </el-form>
 </template>
 
 <style scoped>
-.field-max {
-  float: right;
-  font-weight: 400;
-  color: var(--text3);
-  font-size: 11px;
+.frontmatter-form :deep(.el-form-item) {
+  margin-bottom: 22px;
 }
 
-.status-row {
+.frontmatter-form :deep(.el-form-item--label-top .el-form-item__label) {
   display: flex;
-  gap: 10px;
   align-items: center;
+  width: 100%;
 }
 
-.status-row .inp {
-  flex: 1;
+.fm-label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 auto;
   min-width: 0;
 }
 
-.check-inline {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--text2);
-  cursor: pointer;
-  margin: 0;
-  white-space: nowrap;
+.fm-label__count {
+  margin-left: auto;
   font-weight: 400;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
 }
 
-.frontmatter-form .field {
-  margin-bottom: 14px;
-}
-
-.frontmatter-form .field > label:not(.check-inline) {
+.fm-status-row {
   display: flex;
+  gap: 12px;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  width: 100%;
 }
 
-.tip.warn {
-  color: #a25b00;
+.fm-status-row__select {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
-.cover-preview {
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
+.fm-switch-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.fm-switch-row__label {
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+}
+
+.fm-number {
+  width: 180px;
+  max-width: 100%;
+}
+
+.fm-msg {
+  width: 100%;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--el-text-color-secondary);
+}
+
+.fm-msg--warn {
+  color: var(--el-color-warning);
+}
+
+.fm-msg--error {
+  color: var(--el-color-danger);
+}
+
+.fm-json :deep(.el-textarea__inner) {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+
+.fm-cover__body {
+  width: 100%;
+  min-width: 0;
+}
+
+.fm-cover__preview {
+  border: 1px solid var(--el-border-color-light);
+  border-radius: var(--el-border-radius-base);
   overflow: hidden;
-  background: #f7f8fa;
+  background: var(--el-fill-color-light);
   height: 126px;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
-.cover-preview img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.cover-preview.empty {
+.fm-cover__preview.is-empty {
   border-style: dashed;
 }
 
-.cover-placeholder {
+.fm-cover__preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.fm-cover__placeholder {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  color: var(--text3);
-  font-size: 11px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
 }
 
-.cover-meta {
-  font-size: 11px;
-  color: var(--text3);
+.fm-cover__meta {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
   display: flex;
   gap: 10px;
-  margin-top: 5px;
+  margin-top: 6px;
 }
 
-.cover-actions {
+.fm-cover__actions {
   display: flex;
-  gap: 6px;
-  margin-top: 7px;
+  gap: 8px;
+  margin-top: 8px;
 }
 
-.frontmatter-form .field.has-error .inp {
-  border-color: var(--error);
+.fm-cover__actions :deep(.el-button + .el-button) {
+  margin-left: 0;
 }
 </style>

@@ -1,39 +1,62 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { RouterLink } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import {
-  Cloud,
-  UserCog,
-  Palette,
-  GitBranch,
-  Save,
-  LoaderCircle,
-  ShieldCheck,
-  TriangleAlert,
+  Brush,
+  Check,
   CircleCheck,
-  Info,
-  UploadCloud,
-  Eye,
-  EyeOff,
-  Image as ImageIcon,
-  ExternalLink,
-  Zap,
-  KeyRound,
-  Database,
-  Webhook,
-} from 'lucide-vue-next'
-import { api } from '@/api/client'
-import { useUiStore } from '@/stores/ui'
-import { useAuthStore } from '@/stores/auth'
-import { useWorkspaceStore } from '@/stores/workspace'
+  Cloudy,
+  Connection,
+  CopyDocument,
+  Link,
+  Lock,
+  Picture,
+  Tickets,
+  User,
+  WarningFilled,
+} from '@element-plus/icons-vue'
+import { api, formatDate } from '@/api/client'
+import { useUiStore } from '@/store/modules/cmsUi'
+import { useAuthStore } from '@/store/modules/cmsAuth'
+import { useWorkspaceStore } from '@/store/modules/cmsWorkspace'
 import MediaPickerDialog from '@/components/MediaPickerDialog.vue'
 
 const ui = useUiStore()
 const auth = useAuthStore()
 const ws = useWorkspaceStore()
+const route = useRoute()
+const router = useRouter()
 
 const loading = ref(true)
 const loadError = ref('')
+
+// ---------- Tab 页签 ----------
+// 对象存储 / 管理员 / 后台站点 / 仓库与部署 / Webhook 通过 Tab 切换；
+// 仍支持 ?section=webhook 这类深链直接打开对应 Tab。
+const SETTINGS_TABS = ['storage', 'account', 'site', 'repo', 'webhook'] as const
+type SettingsTab = (typeof SETTINGS_TABS)[number]
+const activeTab = ref<SettingsTab>('storage')
+
+function tabFromQuery(): SettingsTab {
+  const section = route.query.section
+  return typeof section === 'string' && (SETTINGS_TABS as readonly string[]).includes(section)
+    ? (section as SettingsTab)
+    : 'storage'
+}
+
+function onTabChange(name: string | number) {
+  const next = String(name) as SettingsTab
+  if (route.query.section !== next) {
+    router.replace({ path: route.path, query: { ...route.query, section: next } })
+  }
+}
+
+watch(
+  () => route.query.section,
+  () => {
+    activeTab.value = tabFromQuery()
+  },
+)
 
 // ---------- 对象存储 ----------
 const storageView = ref<any>({ hasSecretKey: false, secretIdHint: '', bucket: '', region: 'ap-guangzhou', customDomain: '', prefix: 'blog/', acl: 'public-read', maxSizeMb: 10, allowedTypes: [], configured: false, demo: false })
@@ -54,7 +77,6 @@ const storageTesting = ref(false)
 const storageMessage = ref('')
 const storageError = ref('')
 const testResult = ref<any>(null)
-const showSecretKey = ref(false)
 
 // ---------- 管理员 ----------
 const accountForm = reactive({
@@ -66,8 +88,6 @@ const accountForm = reactive({
 const accountBusy = ref(false)
 const accountMessage = ref('')
 const accountError = ref('')
-const showCurrentPassword = ref(false)
-const showNewPassword = ref(false)
 
 // ---------- 后台站点 ----------
 const siteForm = reactive({
@@ -84,28 +104,60 @@ const pickerOpen = ref(false)
 const pickerPurpose = ref<'logo' | 'favicon'>('logo')
 
 // ---------- 仓库绑定 ----------
-const repoView = ref<any>({ platform: 'github', repo: '', branch: 'main', framework: 'valaxy', hasToken: false, fromEnv: false, deployHook: { configured: false, name: '' }, demo: false })
+const repoView = ref<any>({ platform: 'github', repo: '', branch: 'main', framework: 'valaxy', hasToken: false, demo: false })
 const repoForm = reactive({
   platform: 'github',
   repo: '',
   branch: 'main',
   framework: 'valaxy',
   token: '',
-  deployHookUrl: '',
-  clearHook: false,
 })
 const repoSaved = reactive({ repo: '', branch: '', framework: '' })
 const repoSnapshot = ref('')
 const repoBusy = ref(false)
-const repoTriggerBusy = ref(false)
 const repoMessage = ref('')
 const repoError = ref('')
-const showToken = ref(false)
+
+// ---------- Webhook（Makers） ----------
+const webhookView = ref<any>({
+  webhookSecretConfigured: false,
+  makersApiLookupConfigured: false,
+  makersProjectId: '',
+  makersApiRegion: '',
+  configSource: 'none',
+  configStored: false,
+  configUpdatedAt: null,
+  path: '/api/webhook/makers',
+  url: '',
+  urlWithTokenHint: '',
+  events: [],
+  signatureSupported: true,
+  bearerSupported: true,
+  verification: '',
+  makersApiRequired: true,
+  dependency: '',
+  demo: false,
+  readOnly: true,
+  management: '',
+})
+const webhookForm = reactive({
+  webhookSecret: '',
+  clearWebhookSecret: false,
+  makersApiToken: '',
+  clearMakersApiToken: false,
+  makersProjectId: '',
+  makersApiRegion: '',
+})
+const webhookSnapshot = ref('')
+const webhookBusy = ref(false)
+const webhookMessage = ref('')
+const webhookError = ref('')
 
 const storageDirty = computed(() => Boolean(storageSnapshot.value) && storageSnapshot.value !== JSON.stringify(storageForm))
 const siteDirty = computed(() => Boolean(siteSnapshot.value) && siteSnapshot.value !== JSON.stringify(siteForm))
 const repoDirty = computed(() => Boolean(repoSnapshot.value) && repoSnapshot.value !== JSON.stringify(repoForm))
-const anyDirty = computed(() => storageDirty.value || siteDirty.value || repoDirty.value)
+const webhookDirty = computed(() => Boolean(webhookSnapshot.value) && webhookSnapshot.value !== JSON.stringify(webhookForm))
+const anyDirty = computed(() => storageDirty.value || siteDirty.value || repoDirty.value || webhookDirty.value)
 const storageCanTest = computed(() => !storageDirty.value && !storageTesting.value && (storageView.value.hasSecretKey || storageView.value.demo))
 const serviceOptions = [
   { value: 'image/png', label: 'PNG' },
@@ -113,6 +165,7 @@ const serviceOptions = [
   { value: 'image/webp', label: 'WebP' },
   { value: 'image/gif', label: 'GIF' },
 ]
+const regionOptions = ['ap-guangzhou', 'ap-shanghai', 'ap-beijing', 'ap-singapore']
 
 function snapshot(form: Record<string, any>) {
   return JSON.stringify(form)
@@ -126,6 +179,9 @@ function captureSite() {
 }
 function captureRepo() {
   repoSnapshot.value = snapshot(repoForm)
+}
+function captureWebhook() {
+  webhookSnapshot.value = snapshot(webhookForm)
 }
 
 async function loadStorage() {
@@ -160,18 +216,30 @@ async function loadRepository() {
     branch: data.branch || 'main',
     framework: data.framework || 'valaxy',
     token: '',
-    deployHookUrl: '',
-    clearHook: false,
   })
   Object.assign(repoSaved, { repo: data.repo || '', branch: data.branch || 'main', framework: data.framework || 'valaxy' })
   captureRepo()
+}
+
+async function loadWebhook() {
+  const data = await api<any>('/settings/webhook')
+  webhookView.value = data
+  Object.assign(webhookForm, {
+    webhookSecret: '',
+    clearWebhookSecret: false,
+    makersApiToken: '',
+    clearMakersApiToken: false,
+    makersProjectId: data.makersProjectId || '',
+    makersApiRegion: data.makersApiRegion || '',
+  })
+  captureWebhook()
 }
 
 async function loadAll() {
   loading.value = true
   loadError.value = ''
   try {
-    await Promise.all([loadStorage(), loadSite(), loadRepository()])
+    await Promise.all([loadStorage(), loadSite(), loadRepository(), loadWebhook()])
     accountForm.username = auth.user?.username || ''
     accountMessage.value = ''
   } catch (err) {
@@ -377,7 +445,6 @@ async function saveRepo() {
     framework: repoForm.framework,
     ...(changingTarget ? { confirmChange: true } : {}),
     ...(repoForm.token.trim() ? { token: repoForm.token.trim() } : {}),
-    ...(repoForm.clearHook ? { deployHookUrl: null } : repoForm.deployHookUrl.trim() ? { deployHookUrl: repoForm.deployHookUrl.trim() } : {}),
   }
   try {
     const result = await api<any>('/settings/repository', { method: 'PUT', body: payload })
@@ -416,7 +483,6 @@ async function saveRepoWithConfirm() {
     framework: repoForm.framework,
     confirmChange: true,
     ...(repoForm.token.trim() ? { token: repoForm.token.trim() } : {}),
-    ...(repoForm.clearHook ? { deployHookUrl: null } : repoForm.deployHookUrl.trim() ? { deployHookUrl: repoForm.deployHookUrl.trim() } : {}),
   }
   try {
     const result = await api<any>('/settings/repository', { method: 'PUT', body: payload })
@@ -435,36 +501,66 @@ async function saveRepoWithConfirm() {
   }
 }
 
-async function testDeployHook() {
-  if (repoDirty.value) {
-    ui.toast('请先保存仓库设置，再触发部署钩子', 'warn')
+async function saveWebhook() {
+  if (webhookBusy.value) return
+  webhookError.value = ''
+  webhookMessage.value = ''
+  if (webhookForm.webhookSecret && webhookForm.webhookSecret.trim().length < 16) {
+    webhookError.value = 'Webhook 密钥令牌至少需要 16 个字符'
     return
   }
-  if (!repoView.value.deployHook?.configured) {
-    ui.toast('尚未配置部署钩子 URL', 'warn')
+  if (webhookForm.makersApiToken && webhookForm.makersApiToken.trim().length < 8) {
+    webhookError.value = 'Makers API Token 至少需要 8 个字符'
     return
   }
-  const ok = await ui.confirm({
-    title: '主动触发一次部署',
-    message: '部署钩子 URL 无需额外认证，泄露即可被任意人触发部署。确认现在用它触发一次 Makers 构建吗？',
-    confirmText: '触发部署',
-    danger: true,
-  })
-  if (!ok) return
-  repoTriggerBusy.value = true
+  webhookBusy.value = true
   try {
-    await api('/deploy/trigger', { method: 'POST' })
-    ui.toast('部署钩子已触发，部署记录会通过 Webhook 回传状态')
-    await ws.refresh()
+    const result = await api<any>('/settings/webhook', {
+      method: 'PUT',
+      body: {
+        webhookSecret: webhookForm.webhookSecret,
+        clearWebhookSecret: webhookForm.clearWebhookSecret,
+        makersApiToken: webhookForm.makersApiToken,
+        clearMakersApiToken: webhookForm.clearMakersApiToken,
+        makersProjectId: webhookForm.makersProjectId.trim(),
+        makersApiRegion: webhookForm.makersApiRegion,
+      },
+    })
+    if (result?.webhook) webhookView.value = { ...webhookView.value, ...result.webhook }
+    Object.assign(webhookForm, {
+      webhookSecret: '',
+      clearWebhookSecret: false,
+      makersApiToken: '',
+      clearMakersApiToken: false,
+      makersProjectId: webhookView.value.makersProjectId || '',
+      makersApiRegion: webhookView.value.makersApiRegion || '',
+    })
+    captureWebhook()
+    webhookMessage.value = 'Webhook（Makers）配置已加密保存到系统数据库。'
+    ui.toast('Webhook 配置已保存')
   } catch (err) {
-    ui.notifyError(err, '触发部署失败')
+    webhookError.value = ui.errorMessage(err, '保存 Webhook 配置失败')
+    ui.notifyError(err, '保存 Webhook 配置失败')
   } finally {
-    repoTriggerBusy.value = false
+    webhookBusy.value = false
   }
 }
 
-function scrollToSection(id: string) {
-  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+async function copy(value: string, label: string) {
+  if (!value) return
+  try {
+    await navigator.clipboard.writeText(value)
+  } catch {
+    const area = document.createElement('textarea')
+    area.value = value
+    area.style.position = 'fixed'
+    area.style.opacity = '0'
+    document.body.appendChild(area)
+    area.select()
+    document.execCommand('copy')
+    document.body.removeChild(area)
+  }
+  ui.toast(label)
 }
 
 function onWindowBeforeUnload(event: BeforeUnloadEvent) {
@@ -474,6 +570,7 @@ function onWindowBeforeUnload(event: BeforeUnloadEvent) {
 }
 
 onMounted(async () => {
+  activeTab.value = tabFromQuery()
   window.addEventListener('beforeunload', onWindowBeforeUnload)
   await loadAll()
 })
@@ -484,338 +581,448 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="settings-page">
-    <div class="page-head">
-      <div>
-        <h1>系统设置</h1>
-        <p>对象存储、账号、后台站点与仓库绑定。密钥只写入 PostgreSQL 的加密列，永不回显，也不随页面 GET 返回明文。</p>
-        <div class="page-spec">T-01 ~ T-05 / DRR-12 / G9 · 所有配置都不写入内容仓库</div>
+  <div class="cms-page settings-page">
+    <div class="cms-page-head">
+      <div class="cms-page-head__main">
+        <h2 class="cms-page-title">系统设置</h2>
+        <p class="cms-page-desc">通过下方 Tab 切换对象存储、管理员、后台站点、仓库与部署、Webhook（Makers）配置。密钥只写入 PostgreSQL 的加密列，永不回显，也不随页面 GET 返回明文。</p>
+        <p class="cms-muted cms-small" style="margin: 4px 0 0">T-01 ~ T-05 / DRR-12 / G9 · 所有配置都不写入内容仓库</p>
       </div>
     </div>
 
-    <div class="alert o">
-      <ShieldCheck :size="18" class="ico" />
-      <div>
-        <b>两类配置分区（T-04）</b>
-        本页配置全部保存到后台数据库，不写入 GitHub 内容仓库。真正会写进仓库并触发前台构建的 A 类配置在「站点配置」页（<span class="mono">valaxy.config.ts</span> / <span class="mono">site.config.ts</span>）和「字段契约」页。两类配置在页面、存储和校验上保持隔离。
+    <el-alert type="warning" :closable="false" show-icon title="两类配置分区（T-04）">
+      <template #default>
+        本页配置全部保存到后台数据库，不写入 GitHub 内容仓库。真正会写进仓库并触发前台构建的 A 类配置在「站点配置」页（<span class="cms-mono">valaxy.config.ts</span> / <span class="cms-mono">site.config.ts</span>）和「字段契约」页。两类配置在页面、存储和校验上保持隔离。
+      </template>
+    </el-alert>
+
+    <el-skeleton v-if="loading" :rows="8" animated />
+    <el-alert v-else-if="loadError" type="error" :closable="false" show-icon title="系统设置加载失败">
+      <div class="cms-row cms-row--between">
+        <span>{{ loadError }}</span>
+        <el-button size="small" @click="loadAll">重试</el-button>
       </div>
-    </div>
-
-    <div class="settings-nav">
-      <button type="button" @click="scrollToSection('settings-storage')"><Cloud :size="14" /> 对象存储</button>
-      <button type="button" @click="scrollToSection('settings-account')"><UserCog :size="14" /> 管理员</button>
-      <button type="button" @click="scrollToSection('settings-site')"><Palette :size="14" /> 后台站点</button>
-      <button type="button" @click="scrollToSection('settings-repo')"><GitBranch :size="14" /> 仓库与部署</button>
-    </div>
-
-    <div v-if="loading" class="loading-block"><span class="spinner" /> 加载系统设置…</div>
-    <div v-else-if="loadError" class="alert r">
-      <TriangleAlert :size="18" class="ico" /> {{ loadError }}
-      <button class="btn sm gho" type="button" style="margin-left: auto" @click="loadAll">重试</button>
-    </div>
+    </el-alert>
 
     <template v-else>
-      <section id="settings-storage" class="card settings-card">
-        <div class="section-head">
-          <span class="section-icon"><Cloud :size="19" /></span>
-          <div>
-            <h3>对象存储（腾讯云 COS） <span class="tag n">B 类 · 只存 PG</span></h3>
-            <p>图片存放位置。公有读私有写；自定义域名为必填，否则 2024 年后创建的桶无法在浏览器显示。</p>
-          </div>
-          <span class="spacer" />
-          <button class="btn pri" type="button" :disabled="storageBusy" @click="saveStorage">
-            <LoaderCircle v-if="storageBusy" :size="15" class="spin" /><Save v-else :size="15" /> 保存 COS 配置
-          </button>
-        </div>
-        <div v-if="storageMessage" class="alert g" style="margin: 0 0 14px"><CircleCheck :size="16" class="ico" /> {{ storageMessage }}</div>
-        <div v-if="storageError" class="alert r" style="margin: 0 0 14px"><TriangleAlert :size="16" class="ico" /> {{ storageError }}</div>
-        <div class="form-grid">
-          <div class="field">
-            <label for="cos-secret-id">SecretId</label>
-            <input
-              id="cos-secret-id"
-              v-model="storageForm.secretId"
-              class="inp mono"
-              :placeholder="storageView.secretIdHint ? `已配置 ${storageView.secretIdHint}；留空保持不变` : 'AKID...'"
-              autocomplete="off"
-            />
-          </div>
-          <div class="field">
-            <label for="cos-secret-key">SecretKey <span class="req">*</span></label>
-            <div class="secret-wrap">
-              <input
-                id="cos-secret-key"
-                v-model="storageForm.secretKey"
-                class="inp mono"
-                :type="showSecretKey ? 'text' : 'password'"
-                :placeholder="storageView.hasSecretKey ? '已加密存储（AES-256-GCM），不回显；留空保持不变' : '请输入子账号 SecretKey'"
-                autocomplete="new-password"
-              />
-              <button class="icon-btn secret-toggle" type="button" tabindex="-1" @click="showSecretKey = !showSecretKey">
-                <EyeOff v-if="showSecretKey" :size="15" /><Eye v-else :size="15" />
-              </button>
+      <el-tabs v-model="activeTab" class="settings-tabs" @tab-change="onTabChange">
+        <el-tab-pane label="对象存储" name="storage">
+      <el-card id="settings-storage" shadow="never" class="settings-section">
+        <template #header>
+          <div class="cms-section-head" style="margin-bottom: 0">
+            <div class="cms-grow">
+              <div class="cms-card-header">
+                <el-icon><Cloudy /></el-icon>
+                <span>对象存储（腾讯云 COS）</span>
+                <el-tag size="small" type="info" effect="plain">B 类 · 只存 PG</el-tag>
+              </div>
+              <p class="cms-section-desc">图片存放位置。公有读私有写；自定义域名为必填，否则 2024 年后创建的桶无法在浏览器显示。</p>
             </div>
-            <div class="tip">已加密存储（AES-256-GCM），GET 永不返回明文；保存时只更新密文。</div>
+            <el-button type="primary" :icon="Check" :loading="storageBusy" @click="saveStorage">保存 COS 配置</el-button>
           </div>
-          <div class="field">
-            <label for="cos-bucket">Bucket <span class="req">*</span></label>
-            <input id="cos-bucket" v-model="storageForm.bucket" class="inp mono" placeholder="my-blog-1250000000" />
-          </div>
-          <div class="field">
-            <label for="cos-region">Region <span class="req">*</span></label>
-            <input id="cos-region" v-model="storageForm.region" class="inp mono" list="cos-regions" placeholder="ap-guangzhou" />
-            <datalist id="cos-regions">
-              <option value="ap-guangzhou" /><option value="ap-shanghai" /><option value="ap-beijing" /><option value="ap-singapore" />
-            </datalist>
-          </div>
-          <div class="field">
-            <label for="cos-domain">自定义访问域名 <span class="req">*</span></label>
-            <input id="cos-domain" v-model="storageForm.customDomain" class="inp mono" placeholder="img.example.com" />
-            <div class="tip">必填。2024-01-01 后创建的桶不支持默认域名浏览器预览（DRR-15）。</div>
-          </div>
-          <div class="field">
-            <label for="cos-prefix">路径前缀</label>
-            <input id="cos-prefix" v-model="storageForm.prefix" class="inp mono" placeholder="blog/" />
-            <div class="tip">STS 的 resource 将限定到此目录下；服务端生成随机 Key 防覆盖。</div>
-          </div>
-          <div class="field">
-            <label for="cos-acl">读写权限</label>
-            <select id="cos-acl" v-model="storageForm.acl" class="inp">
-              <option value="public-read">公有读 · 私有写（推荐）</option>
-              <option value="private">私有读写</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="cos-max">单文件大小上限（MB）</label>
-            <input id="cos-max" v-model.number="storageForm.maxSizeMb" class="inp" type="number" min="1" max="50" />
-          </div>
+        </template>
+        <el-alert v-if="storageMessage" type="success" :closable="false" show-icon :title="storageMessage" style="margin-bottom: 14px" />
+        <el-alert v-if="storageError" type="error" :closable="false" show-icon :title="storageError" style="margin-bottom: 14px" />
+        <el-form :model="storageForm" label-position="top" @submit.prevent>
+          <el-row :gutter="16">
+            <el-col :xs="24" :sm="12" :md="8">
+              <el-form-item label="SecretId">
+                <el-input
+                  v-model="storageForm.secretId"
+                  class="cms-mono"
+                  :placeholder="storageView.secretIdHint ? `已配置 ${storageView.secretIdHint}；留空保持不变` : 'AKID...'"
+                  autocomplete="off"
+                />
+              </el-form-item>
+            </el-col>
+            <el-col :xs="24" :sm="12" :md="8">
+              <el-form-item label="SecretKey" required>
+                <el-input
+                  v-model="storageForm.secretKey"
+                  type="password"
+                  show-password
+                  class="cms-mono"
+                  :placeholder="storageView.hasSecretKey ? '已加密存储（AES-256-GCM），不回显；留空保持不变' : '请输入子账号 SecretKey'"
+                  autocomplete="new-password"
+                />
+                <div class="cms-muted cms-small cms-w-full">已加密存储（AES-256-GCM），GET 永不返回明文；保存时只更新密文。</div>
+              </el-form-item>
+            </el-col>
+            <el-col :xs="24" :sm="12" :md="8">
+              <el-form-item label="Bucket" required>
+                <el-input v-model="storageForm.bucket" class="cms-mono" placeholder="my-blog-1250000000" />
+              </el-form-item>
+            </el-col>
+            <el-col :xs="24" :sm="12" :md="8">
+              <el-form-item label="Region" required>
+                <el-select v-model="storageForm.region" filterable allow-create default-first-option placeholder="ap-guangzhou" class="cms-w-full">
+                  <el-option v-for="region in regionOptions" :key="region" :label="region" :value="region" />
+                </el-select>
+              </el-form-item>
+            </el-col>
+            <el-col :xs="24" :sm="12" :md="8">
+              <el-form-item label="自定义访问域名" required>
+                <el-input v-model="storageForm.customDomain" class="cms-mono" placeholder="img.example.com" />
+                <div class="cms-muted cms-small cms-w-full">必填。2024-01-01 后创建的桶不支持默认域名浏览器预览（DRR-15）。</div>
+              </el-form-item>
+            </el-col>
+            <el-col :xs="24" :sm="12" :md="8">
+              <el-form-item label="路径前缀">
+                <el-input v-model="storageForm.prefix" class="cms-mono" placeholder="blog/" />
+                <div class="cms-muted cms-small cms-w-full">STS 的 resource 将限定到此目录下；服务端生成随机 Key 防覆盖。</div>
+              </el-form-item>
+            </el-col>
+            <el-col :xs="24" :sm="12" :md="8">
+              <el-form-item label="读写权限">
+                <el-select v-model="storageForm.acl" class="cms-w-full">
+                  <el-option label="公有读 · 私有写（推荐）" value="public-read" />
+                  <el-option label="私有读写" value="private" />
+                </el-select>
+              </el-form-item>
+            </el-col>
+            <el-col :xs="24" :sm="12" :md="8">
+              <el-form-item label="单文件大小上限（MB）">
+                <el-input-number v-model="storageForm.maxSizeMb" :min="1" :max="50" controls-position="right" />
+              </el-form-item>
+            </el-col>
+          </el-row>
+          <el-form-item label="允许的图片类型" required>
+            <div class="cms-row cms-w-full">
+              <el-checkbox-group v-model="storageForm.allowedTypes">
+                <el-checkbox v-for="item in serviceOptions" :key="item.value" :value="item.value">{{ item.label }}</el-checkbox>
+              </el-checkbox-group>
+              <el-tag type="info" size="small">SVG 默认禁用（XSS）</el-tag>
+            </div>
+          </el-form-item>
+        </el-form>
+        <div class="cms-row">
+          <el-button :icon="Connection" :loading="storageTesting" :disabled="!storageCanTest" @click="runStorageTest">测试连接（三步）</el-button>
+          <span class="cms-muted cms-small">{{ storageDirty ? '有未保存修改，请先保存再测试' : 'HeadBucket → 试传探针（服务端定 Key）→ 自定义域名回读' }}</span>
         </div>
-        <div class="field" style="margin-bottom: 12px">
-          <label>允许的图片类型 <span class="req">*</span></label>
-          <div class="type-checks">
-            <label v-for="item in serviceOptions" :key="item.value" class="type-check">
-              <input v-model="storageForm.allowedTypes" type="checkbox" :value="item.value" />
-              {{ item.label }}
-            </label>
-            <span class="tag n">SVG 默认禁用（XSS）</span>
-          </div>
-        </div>
-        <div class="storage-actions">
-          <button class="btn gho" type="button" :disabled="!storageCanTest" @click="runStorageTest">
-            <LoaderCircle v-if="storageTesting" :size="15" class="spin" /><Zap v-else :size="15" /> 测试连接（三步）
-          </button>
-          <span class="small muted">{{ storageDirty ? '有未保存修改，请先保存再测试' : 'HeadBucket → 试传探针（服务端定 Key）→ 自定义域名回读' }}</span>
-        </div>
-        <div v-if="testResult" class="test-steps">
-          <div v-if="testResult.demo" class="tag b">演示模式，跳过真实网络请求</div>
-          <div v-for="step in testResult.steps || []" :key="step.key" class="test-step">
-            <CircleCheck v-if="step.ok" :size="15" style="color: var(--success)" />
-            <TriangleAlert v-else :size="15" style="color: var(--error)" />
-            <div>
+        <div v-if="testResult" class="cms-mt">
+          <el-tag v-if="testResult.demo" type="primary" size="small">演示模式，跳过真实网络请求</el-tag>
+          <div v-for="step in testResult.steps || []" :key="step.key" class="settings-step">
+            <el-icon :size="16" :color="step.ok ? 'var(--el-color-success)' : 'var(--el-color-danger)'">
+              <CircleCheck v-if="step.ok" />
+              <WarningFilled v-else />
+            </el-icon>
+            <div class="cms-grow">
               <b>{{ step.label }}</b>
-              <div class="cell-sub">{{ step.detail }}</div>
+              <div class="cms-small cms-muted">{{ step.detail }}</div>
             </div>
-            <span class="tag" :class="step.ok ? 'g' : 'r'">{{ step.ok ? '通过' : '失败' }}</span>
+            <el-tag :type="step.ok ? 'success' : 'danger'" size="small">{{ step.ok ? '通过' : '失败' }}</el-tag>
           </div>
         </div>
-        <div class="tip mt3">
+        <p class="cms-muted cms-small cms-mt">
           上传使用服务端生成随机 Key + STS 最小权限临时密钥（仅 PutObject，不含 DeleteObject）+ policy condition 限制大小与类型。请给桶配置 CORS：AllowHeader *、ExposeHeaders ETag / Content-Length。
-        </div>
-      </section>
+        </p>
+      </el-card>
+        </el-tab-pane>
 
-      <section id="settings-account" class="card settings-card">
-        <div class="section-head">
-          <span class="section-icon"><UserCog :size="19" /></span>
-          <div>
-            <h3>管理员信息 <span class="tag n">B 类 · 只存 PG</span></h3>
-            <p>后台唯一登录账号。修改登录名或密码都需要验证原密码；密码变更后，旧登录态立即失效。</p>
-          </div>
-          <span class="spacer" />
-          <button class="btn pri" type="button" :disabled="accountBusy" @click="saveAccount">
-            <LoaderCircle v-if="accountBusy" :size="15" class="spin" /><Save v-else :size="15" /> 更新账号
-          </button>
-        </div>
-        <div v-if="accountMessage" class="alert g" style="margin: 0 0 14px"><CircleCheck :size="16" class="ico" /> {{ accountMessage }}</div>
-        <div v-if="accountError" class="alert r" style="margin: 0 0 14px"><TriangleAlert :size="16" class="ico" /> {{ accountError }}</div>
-        <div class="form-grid" style="grid-template-columns: repeat(3, minmax(0, 1fr))">
-          <div class="field">
-            <label for="account-username">登录名</label>
-            <input id="account-username" v-model="accountForm.username" class="inp" autocomplete="username" />
-          </div>
-          <div class="field">
-            <label for="account-current">原密码</label>
-            <div class="secret-wrap">
-              <input id="account-current" v-model="accountForm.currentPassword" class="inp" :type="showCurrentPassword ? 'text' : 'password'" placeholder="修改账号时必填" autocomplete="current-password" />
-              <button class="icon-btn secret-toggle" type="button" tabindex="-1" @click="showCurrentPassword = !showCurrentPassword">
-                <EyeOff v-if="showCurrentPassword" :size="15" /><Eye v-else :size="15" />
-              </button>
+        <el-tab-pane label="管理员" name="account">
+      <el-card id="settings-account" shadow="never" class="settings-section">
+        <template #header>
+          <div class="cms-section-head" style="margin-bottom: 0">
+            <div class="cms-grow">
+              <div class="cms-card-header">
+                <el-icon><User /></el-icon>
+                <span>管理员信息</span>
+                <el-tag size="small" type="info" effect="plain">B 类 · 只存 PG</el-tag>
+              </div>
+              <p class="cms-section-desc">后台唯一登录账号。修改登录名或密码都需要验证原密码；密码变更后，旧登录态立即失效。</p>
             </div>
+            <el-button type="primary" :icon="Check" :loading="accountBusy" @click="saveAccount">更新账号</el-button>
           </div>
-          <div class="field">
-            <label for="account-new">新密码</label>
-            <div class="secret-wrap">
-              <input id="account-new" v-model="accountForm.newPassword" class="inp" :type="showNewPassword ? 'text' : 'password'" placeholder="留空表示不修改" autocomplete="new-password" />
-              <button class="icon-btn secret-toggle" type="button" tabindex="-1" @click="showNewPassword = !showNewPassword">
-                <EyeOff v-if="showNewPassword" :size="15" /><Eye v-else :size="15" />
-              </button>
-            </div>
-          </div>
-          <div class="field">
-            <label for="account-confirm">确认新密码</label>
-            <input id="account-confirm" v-model="accountForm.confirmPassword" class="inp" type="password" placeholder="再次输入新密码" autocomplete="new-password" />
-          </div>
-        </div>
-        <div class="tip">
+        </template>
+        <el-alert v-if="accountMessage" type="success" :closable="false" show-icon :title="accountMessage" style="margin-bottom: 14px" />
+        <el-alert v-if="accountError" type="error" :closable="false" show-icon :title="accountError" style="margin-bottom: 14px" />
+        <el-form :model="accountForm" label-position="top" @submit.prevent>
+          <el-row :gutter="16">
+            <el-col :xs="24" :sm="12" :md="12" :lg="6">
+              <el-form-item label="登录名">
+                <el-input v-model="accountForm.username" autocomplete="username" />
+              </el-form-item>
+            </el-col>
+            <el-col :xs="24" :sm="12" :md="12" :lg="6">
+              <el-form-item label="原密码">
+                <el-input v-model="accountForm.currentPassword" type="password" show-password placeholder="修改账号时必填" autocomplete="current-password" />
+              </el-form-item>
+            </el-col>
+            <el-col :xs="24" :sm="12" :md="12" :lg="6">
+              <el-form-item label="新密码">
+                <el-input v-model="accountForm.newPassword" type="password" show-password placeholder="留空表示不修改" autocomplete="new-password" />
+              </el-form-item>
+            </el-col>
+            <el-col :xs="24" :sm="12" :md="12" :lg="6">
+              <el-form-item label="确认新密码">
+                <el-input v-model="accountForm.confirmPassword" type="password" show-password placeholder="再次输入新密码" autocomplete="new-password" />
+              </el-form-item>
+            </el-col>
+          </el-row>
+        </el-form>
+        <p class="cms-muted cms-small" style="margin: 0">
           密码至少 12 位，需包含大小写字母与数字；使用 scrypt 哈希存储。修改密码后会签发新的 HttpOnly 会话 Cookie，旧 JWT 全部失效（T-01）。
-        </div>
-      </section>
+        </p>
+      </el-card>
+        </el-tab-pane>
 
-      <section id="settings-site" class="card settings-card">
-        <div class="section-head">
-          <span class="section-icon"><Palette :size="19" /></span>
-          <div>
-            <h3>后台站点信息 <span class="tag n">B 类 · 只存 PG</span></h3>
-            <p>只影响后台界面本身，与博客站点的前台配置无关。真正的博客站点信息在「站点配置」的 site.config.ts 中。</p>
-          </div>
-          <span class="spacer" />
-          <button class="btn pri" type="button" :disabled="siteBusy" @click="saveSite">
-            <LoaderCircle v-if="siteBusy" :size="15" class="spin" /><Save v-else :size="15" /> 保存站点信息
-          </button>
-        </div>
-        <div v-if="siteMessage" class="alert g" style="margin: 0 0 14px"><CircleCheck :size="16" class="ico" /> {{ siteMessage }}</div>
-        <div v-if="siteError" class="alert r" style="margin: 0 0 14px"><TriangleAlert :size="16" class="ico" /> {{ siteError }}</div>
-        <div class="form-grid">
-          <div class="field">
-            <label for="site-name">后台名称</label>
-            <input id="site-name" v-model="siteForm.name" class="inp" maxlength="60" />
-            <div class="tip">显示在侧边栏与登录页顶部。</div>
-          </div>
-          <div class="field">
-            <label for="site-color">主题色</label>
-            <div class="color-row">
-              <input v-model="siteForm.themeColor" type="color" class="color-input" aria-label="选择主题色" />
-              <input id="site-color" v-model="siteForm.themeColor" class="inp mono" placeholder="#415fff" />
-            </div>
-            <div class="tip">十六进制颜色值，保存后立即应用到后台界面。</div>
-          </div>
-          <div class="field">
-            <label>Logo</label>
-            <div class="asset-row">
-              <div class="asset-preview">
-                <img v-if="siteForm.logo" :src="siteForm.logo" alt="Logo" />
-                <ImageIcon v-else :size="18" />
+        <el-tab-pane label="后台站点" name="site">
+      <el-card id="settings-site" shadow="never" class="settings-section">
+        <template #header>
+          <div class="cms-section-head" style="margin-bottom: 0">
+            <div class="cms-grow">
+              <div class="cms-card-header">
+                <el-icon><Brush /></el-icon>
+                <span>后台站点信息</span>
+                <el-tag size="small" type="info" effect="plain">B 类 · 只存 PG</el-tag>
               </div>
-              <input v-model="siteForm.logo" class="inp mono" placeholder="https://... 或 /assets/logo.png" />
-              <button class="btn sm gho" type="button" @click="openMediaPicker('logo')">图片库</button>
+              <p class="cms-section-desc">只影响后台界面本身，与博客站点的前台配置无关。真正的博客站点信息在「站点配置」的 site.config.ts 中。</p>
             </div>
+            <el-button type="primary" :icon="Check" :loading="siteBusy" @click="saveSite">保存站点信息</el-button>
           </div>
-          <div class="field">
-            <label>Favicon</label>
-            <div class="asset-row">
-              <div class="asset-preview">
-                <img v-if="siteForm.favicon" :src="siteForm.favicon" alt="Favicon" />
-                <ImageIcon v-else :size="18" />
-              </div>
-              <input v-model="siteForm.favicon" class="inp mono" placeholder="/favicon.svg" />
-              <button class="btn sm gho" type="button" @click="openMediaPicker('favicon')">图片库</button>
-            </div>
-          </div>
-        </div>
-      </section>
+        </template>
+        <el-alert v-if="siteMessage" type="success" :closable="false" show-icon :title="siteMessage" style="margin-bottom: 14px" />
+        <el-alert v-if="siteError" type="error" :closable="false" show-icon :title="siteError" style="margin-bottom: 14px" />
+        <el-form :model="siteForm" label-position="top" @submit.prevent>
+          <el-row :gutter="16">
+            <el-col :xs="24" :md="12">
+              <el-form-item label="后台名称">
+                <el-input v-model="siteForm.name" maxlength="60" />
+                <div class="cms-muted cms-small cms-w-full">显示在侧边栏与登录页顶部。</div>
+              </el-form-item>
+            </el-col>
+            <el-col :xs="24" :md="12">
+              <el-form-item label="主题色">
+                <div class="cms-row cms-w-full">
+                  <el-color-picker v-model="siteForm.themeColor" />
+                  <div class="cms-grow">
+                    <el-input v-model="siteForm.themeColor" class="cms-mono" placeholder="#415fff" />
+                  </div>
+                </div>
+                <div class="cms-muted cms-small cms-w-full">十六进制颜色值，保存后立即应用到后台界面。</div>
+              </el-form-item>
+            </el-col>
+            <el-col :xs="24" :md="12">
+              <el-form-item label="Logo">
+                <div class="cms-row cms-w-full">
+                  <el-avatar shape="square" :size="40" :src="siteForm.logo || undefined">
+                    <el-icon><Picture /></el-icon>
+                  </el-avatar>
+                  <div class="cms-grow">
+                    <el-input v-model="siteForm.logo" class="cms-mono" placeholder="https://... 或 /assets/logo.png" />
+                  </div>
+                  <el-button @click="openMediaPicker('logo')">图片库</el-button>
+                </div>
+              </el-form-item>
+            </el-col>
+            <el-col :xs="24" :md="12">
+              <el-form-item label="Favicon">
+                <div class="cms-row cms-w-full">
+                  <el-avatar shape="square" :size="40" :src="siteForm.favicon || undefined">
+                    <el-icon><Picture /></el-icon>
+                  </el-avatar>
+                  <div class="cms-grow">
+                    <el-input v-model="siteForm.favicon" class="cms-mono" placeholder="/favicon.svg" />
+                  </div>
+                  <el-button @click="openMediaPicker('favicon')">图片库</el-button>
+                </div>
+              </el-form-item>
+            </el-col>
+          </el-row>
+        </el-form>
+      </el-card>
+        </el-tab-pane>
 
-      <section id="settings-repo" class="card settings-card repo-section">
-        <div class="section-head">
-          <span class="section-icon"><GitBranch :size="19" /></span>
-          <div>
-            <h3>仓库绑定与部署 <span class="tag b">决定推送目标</span></h3>
-            <p>这里定义后台读写哪个 GitHub 仓库与分支；配置仍存在后台数据库。更换仓库 / 分支需要二次确认并重建投影。</p>
-          </div>
-          <span class="spacer" />
-          <button class="btn pri" type="button" :disabled="repoBusy" @click="saveRepo">
-            <LoaderCircle v-if="repoBusy" :size="15" class="spin" /><Save v-else :size="15" /> 保存仓库设置
-          </button>
-        </div>
-        <div v-if="repoMessage" class="alert g" style="margin: 0 0 14px"><CircleCheck :size="16" class="ico" /> {{ repoMessage }}</div>
-        <div v-if="repoError" class="alert r" style="margin: 0 0 14px"><TriangleAlert :size="16" class="ico" /> {{ repoError }}</div>
-        <div class="repo-warning">
-          <TriangleAlert :size="15" />
-          <span>部署钩子 URL 无需额外认证，泄露即等于凭据；它不入 Git、不回显、不进前端产物。怀疑泄露请立即在 Makers 控制台重新生成。</span>
-        </div>
-        <div class="form-grid">
-          <div class="field">
-            <label for="repo-platform">Git 平台</label>
-            <select id="repo-platform" v-model="repoForm.platform" class="inp" disabled>
-              <option value="github">GitHub（已支持）</option>
-            </select>
-            <div class="tip">Gitee / Gitea 本期仅保留扩展位。</div>
-          </div>
-          <div class="field">
-            <label for="repo-repo">仓库地址 <span class="req">*</span></label>
-            <input id="repo-repo" v-model="repoForm.repo" class="inp mono" placeholder="owner/repo" autocomplete="off" />
-            <div class="tip">格式 owner/repo；不要填博客前台域名。</div>
-          </div>
-          <div class="field">
-            <label for="repo-branch">目标分支 <span class="req">*</span></label>
-            <input id="repo-branch" v-model="repoForm.branch" class="inp mono" placeholder="main" />
-            <div class="tip err">必须使用仓库默认分支（通常是 main），否则提交不会自动触发 Makers 部署。</div>
-          </div>
-          <div class="field">
-            <label for="repo-framework">框架类型</label>
-            <select id="repo-framework" v-model="repoForm.framework" class="inp">
-              <option value="valaxy">Valaxy（Tier 2 · 配置源码编辑）</option>
-              <option value="hexo" disabled>Hexo（Tier 1 · 未实现）</option>
-              <option value="astro" disabled>Astro（Tier 2 · 未实现）</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="repo-token">GitHub Token <span class="req">*</span></label>
-            <div class="secret-wrap">
-              <input
-                id="repo-token"
-                v-model="repoForm.token"
-                class="inp mono"
-                :type="showToken ? 'text' : 'password'"
-                :placeholder="repoView.hasToken ? '已加密存储，不回显；留空保持不变' : repoView.fromEnv ? '当前由环境变量提供，留空保持不变' : '请输入细粒度 PAT'"
-                autocomplete="new-password"
-              />
-              <button class="icon-btn secret-toggle" type="button" tabindex="-1" @click="showToken = !showToken">
-                <EyeOff v-if="showToken" :size="15" /><Eye v-else :size="15" />
-              </button>
+        <el-tab-pane label="仓库与部署" name="repo">
+      <el-card id="settings-repo" shadow="never" class="settings-section">
+        <template #header>
+          <div class="cms-section-head" style="margin-bottom: 0">
+            <div class="cms-grow">
+              <div class="cms-card-header">
+                <el-icon><Link /></el-icon>
+                <span>仓库绑定（GitHub）</span>
+                <el-tag size="small" type="primary" effect="plain">决定推送目标</el-tag>
+              </div>
+              <p class="cms-section-desc">这里定义后台读写哪个 GitHub 仓库与分支；配置仍存在后台数据库。更换仓库 / 分支需要二次确认并重建投影。博客部署由 EdgeOne Makers 控制，本系统只获取并展示状态，不提供触发或回滚操作。</p>
             </div>
-            <div class="tip">细粒度、限单仓库、仅内容读写；AES-256-GCM 加密存储，永不回显（G9）。</div>
+            <el-button type="primary" :icon="Check" :loading="repoBusy" @click="saveRepo">保存仓库设置</el-button>
           </div>
-          <div class="field">
-            <label for="repo-hook">部署钩子 URL（可选）</label>
-            <input
-              id="repo-hook"
-              v-model="repoForm.deployHookUrl"
-              class="inp mono"
-              type="password"
-              :disabled="repoForm.clearHook"
-              :placeholder="repoView.deployHook?.configured ? '已配置（不回显）；留空保持不变' : 'https://...（Makers 部署钩子）'"
-              autocomplete="new-password"
-            />
-            <label class="clear-hook"><input v-model="repoForm.clearHook" type="checkbox" /> 清除已保存的部署钩子 URL</label>
-            <div class="tip">这是主动触发构建的 Deploy Hook（出站），不是接收 deployment.* 状态回调的 Webhook。Webhook 的接收端点、密钥与 Makers API 配置在“部署记录”页。</div>
+        </template>
+        <el-alert v-if="repoMessage" type="success" :closable="false" show-icon :title="repoMessage" style="margin-bottom: 14px" />
+        <el-alert v-if="repoError" type="error" :closable="false" show-icon :title="repoError" style="margin-bottom: 14px" />
+        <el-form :model="repoForm" label-position="top" @submit.prevent>
+          <el-row :gutter="16">
+            <el-col :xs="24" :sm="12" :md="8">
+              <el-form-item label="Git 平台">
+                <el-select v-model="repoForm.platform" disabled class="cms-w-full">
+                  <el-option label="GitHub（已支持）" value="github" />
+                </el-select>
+                <div class="cms-muted cms-small cms-w-full">Gitee / Gitea 本期仅保留扩展位。</div>
+              </el-form-item>
+            </el-col>
+            <el-col :xs="24" :sm="12" :md="8">
+              <el-form-item label="仓库地址" required>
+                <el-input v-model="repoForm.repo" class="cms-mono" placeholder="owner/repo" autocomplete="off" />
+                <div class="cms-muted cms-small cms-w-full">格式 owner/repo；不要填博客前台域名。</div>
+              </el-form-item>
+            </el-col>
+            <el-col :xs="24" :sm="12" :md="8">
+              <el-form-item label="目标分支" required>
+                <el-input v-model="repoForm.branch" class="cms-mono" placeholder="main" />
+                <div class="cms-small cms-w-full" style="color: var(--el-color-danger)">必须使用仓库默认分支（通常是 main），否则提交不会自动触发 Makers 部署。</div>
+              </el-form-item>
+            </el-col>
+            <el-col :xs="24" :sm="12" :md="8">
+              <el-form-item label="框架类型">
+                <el-select v-model="repoForm.framework" class="cms-w-full">
+                  <el-option label="Valaxy（Tier 2 · 配置源码编辑）" value="valaxy" />
+                  <el-option label="Hexo（Tier 1 · 未实现）" value="hexo" disabled />
+                  <el-option label="Astro（Tier 2 · 未实现）" value="astro" disabled />
+                </el-select>
+              </el-form-item>
+            </el-col>
+            <el-col :xs="24" :sm="12" :md="8">
+              <el-form-item label="GitHub Token" required>
+                <el-input
+                  v-model="repoForm.token"
+                  type="password"
+                  show-password
+                  class="cms-mono"
+                  :placeholder="repoView.hasToken ? '已加密存储，不回显；留空保持不变' : '请输入细粒度 PAT'"
+                  autocomplete="new-password"
+                />
+                <div class="cms-muted cms-small cms-w-full">细粒度、限单仓库、仅内容读写；AES-256-GCM 加密存储，永不回显（G9）。</div>
+              </el-form-item>
+            </el-col>
+          </el-row>
+        </el-form>
+        <div class="cms-row">
+          <el-button :icon="Tickets" @click="router.push('/deploy')">查看 Webhook 与部署记录</el-button>
+          <el-tag v-if="repoView.hasToken" type="success" size="small">Token 已加密配置</el-tag>
+          <el-tag v-if="repoView.demo" type="primary" size="small">演示模式</el-tag>
+        </div>
+        <p class="cms-muted cms-small cms-mt">
+          部署（构建、重试、回滚等）由 EdgeOne Makers 负责；本系统只接收 Webhook 状态并在「部署记录」展示，需要处理时请前往 Makers 控制台。
+        </p>
+      </el-card>
+        </el-tab-pane>
+
+        <el-tab-pane label="Webhook" name="webhook">
+      <el-card id="settings-webhook" shadow="never" class="settings-section">
+        <template #header>
+          <div class="cms-section-head" style="margin-bottom: 0">
+            <div class="cms-grow">
+              <div class="cms-card-header">
+                <el-icon><Connection /></el-icon>
+                <span>Webhook（Makers）</span>
+                <el-tag size="small" type="info" effect="plain">B 类 · 只存 PG</el-tag>
+                <el-tag v-if="webhookView.demo" size="small" type="primary" effect="plain">演示模式</el-tag>
+              </div>
+              <p class="cms-section-desc">
+                这些值保存在系统数据库并加密；Webhook 的订阅、密钥令牌与事件投递由 EdgeOne Makers 控制台管理；本系统只在「部署记录」查看状态 / 接收回调。
+              </p>
+            </div>
+            <el-button type="primary" :icon="Check" :loading="webhookBusy" @click="saveWebhook">保存 Webhook 配置</el-button>
           </div>
+        </template>
+        <el-alert v-if="webhookMessage" type="success" :closable="false" show-icon :title="webhookMessage" style="margin-bottom: 14px" />
+        <el-alert v-if="webhookError" type="error" :closable="false" show-icon :title="webhookError" style="margin-bottom: 14px" />
+
+        <div class="cms-row" style="margin-bottom: 8px">
+          <el-tag :type="webhookView.webhookSecretConfigured ? 'success' : 'danger'" size="small">密钥{{ webhookView.webhookSecretConfigured ? '已配置' : '未配置' }}</el-tag>
+          <el-tag :type="webhookView.makersApiLookupConfigured ? 'success' : 'warning'" size="small">API Token {{ webhookView.makersApiLookupConfigured ? '已配置' : '未配置' }}</el-tag>
+          <el-tag :type="webhookView.configSource === 'database' ? 'success' : 'info'" size="small">
+            配置来源：{{ webhookView.configSource === 'database' ? '系统数据库（加密保存）' : '尚未配置' }}
+          </el-tag>
+          <span v-if="webhookView.configUpdatedAt" class="cms-muted cms-small">更新时间：{{ formatDate(webhookView.configUpdatedAt, true) }}</span>
+          <span class="cms-muted cms-small">· 密钥只写不回显</span>
         </div>
-        <div class="repo-actions">
-          <button class="btn gho" type="button" :disabled="repoTriggerBusy || !repoView.deployHook?.configured" @click="testDeployHook">
-            <LoaderCircle v-if="repoTriggerBusy" :size="15" class="spin" /><Zap v-else :size="15" /> 测试触发部署（可选）
-          </button>
-          <RouterLink to="/deploy" class="btn gho"><Webhook :size="15" /> 查看 Webhook 与部署记录</RouterLink>
-          <span v-if="repoView.hasToken && !repoView.fromEnv" class="tag g"><KeyRound :size="12" /> Token 已加密配置</span>
-          <span v-if="repoView.fromEnv" class="tag b"><Database :size="12" /> 当前由环境变量提供</span>
-          <span v-if="repoView.demo" class="tag p">演示模式</span>
-        </div>
-        <div v-if="repoForm.clearHook" class="alert o" style="margin: 12px 0 0">
-          保存后将清除部署钩子 URL。此操作不会影响 Webhook 接收端点。
-        </div>
-      </section>
+
+        <el-form label-position="top" @submit.prevent>
+          <el-form-item label="Webhook 接收端点（只读）">
+            <div class="cms-row cms-w-full">
+              <div class="cms-grow">
+                <el-input :model-value="webhookView.url || ''" readonly class="cms-mono" placeholder="保存配置后由服务端生成" />
+              </div>
+              <el-button :icon="CopyDocument" :disabled="!webhookView.url" @click="copy(webhookView.url, 'Webhook 端点已复制')">复制</el-button>
+            </div>
+            <div class="cms-muted cms-small cms-w-full">
+              在 EdgeOne Makers 控制台将该端点填入博客项目的 Webhook，并订阅 deployment.created / deployment.succeeded / deployment.failed。兜底 Token 形式：
+              <span class="cms-mono">{{ webhookView.urlWithTokenHint || '?token=<验签密钥>' }}</span>
+            </div>
+          </el-form-item>
+        </el-form>
+
+        <el-form :model="webhookForm" label-position="top" @submit.prevent>
+          <el-row :gutter="16">
+            <el-col :xs="24" :md="12">
+              <el-form-item label="Webhook 密钥令牌">
+                <el-input
+                  v-model="webhookForm.webhookSecret"
+                  type="password"
+                  show-password
+                  class="cms-mono"
+                  autocomplete="new-password"
+                  :disabled="webhookBusy || webhookForm.clearWebhookSecret"
+                  :placeholder="webhookView.webhookSecretConfigured ? '已配置（不回显）；留空保持不变' : '至少 16 位；同时填入 Makers Webhook 的密钥令牌'"
+                />
+                <div class="cms-w-full cms-mt-sm">
+                  <el-checkbox v-model="webhookForm.clearWebhookSecret" :disabled="webhookBusy">清除已保存的 Webhook 密钥</el-checkbox>
+                </div>
+                <div class="cms-muted cms-small cms-w-full">
+                  <template v-if="!webhookView.webhookSecretConfigured">尚未配置密钥时，<span class="cms-mono">/api/webhook/makers</span> 会拒绝所有请求。至少 16 位。</template>
+                  平台以 <span class="cms-mono">Authorization: Bearer &lt;密钥令牌&gt;</span> 发送事件。修改后，需要把同一个值同步修改到 EdgeOne Makers 的 Webhook 配置。
+                </div>
+              </el-form-item>
+            </el-col>
+            <el-col :xs="24" :md="12">
+              <el-form-item label="Makers API Token">
+                <el-input
+                  v-model="webhookForm.makersApiToken"
+                  type="password"
+                  show-password
+                  class="cms-mono"
+                  autocomplete="new-password"
+                  :disabled="webhookBusy || webhookForm.clearMakersApiToken"
+                  :placeholder="webhookView.makersApiLookupConfigured ? '已配置（不回显）；留空保持不变' : '用于反查 deployment → commit，并校准部署状态'"
+                />
+                <div class="cms-w-full cms-mt-sm">
+                  <el-checkbox v-model="webhookForm.clearMakersApiToken" :disabled="webhookBusy">清除已保存的 Makers API Token</el-checkbox>
+                </div>
+                <div class="cms-muted cms-small cms-w-full">
+                  Makers Webhook 不携带 commit SHA；没有这个 Token 时只能记录未知事件，不能准确更新部署状态。至少 8 位。
+                </div>
+              </el-form-item>
+            </el-col>
+            <el-col :xs="24" :md="12">
+              <el-form-item label="博客项目 ID">
+                <el-input v-model="webhookForm.makersProjectId" class="cms-mono" autocomplete="off" :disabled="webhookBusy" placeholder="例如 makers-zmbok6rvnsyd" />
+                <div class="cms-muted cms-small cms-w-full">填被部署的博客项目 ID，不是当前 CMS 项目 ID。后台只接受该项目的事件，并只同步它的部署。</div>
+              </el-form-item>
+            </el-col>
+            <el-col :xs="24" :md="12">
+              <el-form-item label="Makers API 区域">
+                <el-select v-model="webhookForm.makersApiRegion" :disabled="webhookBusy" placeholder="自动探测（留空）" class="cms-w-full">
+                  <el-option label="china（中国站）" value="china" />
+                  <el-option label="global（国际站）" value="global" />
+                  <el-option label="自动探测" value="" />
+                </el-select>
+                <div class="cms-muted cms-small cms-w-full">必须与 Makers API Token 所属站点一致；当前项目应使用 china。</div>
+              </el-form-item>
+            </el-col>
+          </el-row>
+        </el-form>
+
+        <el-alert class="cms-mt" type="info" :closable="false" show-icon :title="webhookView.management || 'Webhook 订阅、密钥令牌与投递由 EdgeOne Makers 控制台管理；本系统只接收回调并展示状态。'" />
+        <p v-if="webhookView.dependency" class="cms-muted cms-small cms-mt-sm">{{ webhookView.dependency }}</p>
+        <p v-if="webhookView.verification" class="cms-muted cms-small cms-mt-sm">{{ webhookView.verification }}</p>
+      </el-card>
+        </el-tab-pane>
+      </el-tabs>
 
       <div class="settings-foot">
-        <ShieldCheck :size="14" />
-        <span>密钥最小权限、加密存储、不回显；GitHub Token 与部署钩子 URL 不会出现在 Git 仓库、前端产物、日志或接口响应中。</span>
+        <el-icon><Lock /></el-icon>
+        <span>密钥最小权限、加密存储、不回显；GitHub Token 与 Webhook 密钥 / Token 不会出现在 Git 仓库、前端产物、日志或接口响应中。</span>
       </div>
     </template>
 
@@ -824,251 +1031,40 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+/* 与概览 / 初始化向导 / 图片库等页面保持一致：跟随后台内容区的自动宽度，不再限制 1120px 最大宽度。
+   （根元素已由 vue-pure-admin 布局附加 .main-content 的 24px 外边距，这里不能再写 width:100%，否则会横向溢出。） */
 .settings-page {
-  max-width: 1120px;
+  max-width: none;
 }
 
-.settings-nav {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
+.settings-tabs :deep(.el-tabs__header) {
   margin-bottom: 16px;
 }
 
-.settings-nav button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border: 1px solid var(--border);
-  background: #fff;
-  color: var(--text2);
-  border-radius: 16px;
-  padding: 5px 11px;
-  font-size: 11.5px;
-}
-
-.settings-nav button:hover {
-  border-color: var(--theme);
-  color: var(--theme);
-}
-
-.settings-card {
-  padding: var(--s6);
-  scroll-margin-top: 120px;
-}
-
-.repo-section {
-  border-left: 3px solid #94bfff;
-}
-
-.section-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  margin-bottom: 16px;
-  flex-wrap: wrap;
-}
-
-.section-head > div {
-  min-width: 0;
-  flex: 1;
-}
-
-.section-head h3 {
+.settings-tabs :deep(.el-tabs__item) {
   font-size: 14px;
-  font-weight: 600;
-  margin: 0 0 3px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
 }
 
-.section-head p {
-  font-size: 12px;
-  color: var(--text3);
-  margin: 0;
-  line-height: 1.6;
-}
-
-.section-icon {
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
-  background: var(--theme-light);
-  color: var(--theme);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.secret-wrap {
-  position: relative;
-}
-
-.secret-wrap .inp {
-  padding-right: 38px;
-}
-
-.secret-toggle {
-  position: absolute;
-  right: 4px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 27px;
-  height: 27px;
-}
-
-.type-checks {
-  display: flex;
-  gap: 14px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
-.type-check {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 12px;
-  color: var(--text2);
-  cursor: pointer;
-}
-
-.storage-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-top: 4px;
-}
-
-.test-steps {
-  margin-top: 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  padding: 6px 12px;
-  display: flex;
-  flex-direction: column;
-}
-
-.test-step {
+.settings-step {
   display: flex;
   align-items: flex-start;
   gap: 8px;
   padding: 8px 0;
-  border-bottom: 1px dashed var(--border-soft);
+  border-bottom: 1px dashed var(--el-border-color-lighter);
   font-size: 12px;
 }
 
-.test-step:last-child {
+.settings-step:last-child {
   border-bottom: 0;
-}
-
-.test-step > div {
-  flex: 1;
-}
-
-.test-step b {
-  font-weight: 500;
-}
-
-.color-row {
-  display: flex;
-  gap: 7px;
-  align-items: center;
-}
-
-.color-input {
-  width: 34px;
-  height: 32px;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  padding: 2px;
-  background: #fff;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.asset-row {
-  display: flex;
-  gap: 7px;
-  align-items: center;
-}
-
-.asset-preview {
-  width: 32px;
-  height: 32px;
-  border-radius: 7px;
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--text3);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  flex-shrink: 0;
-}
-
-.asset-preview img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.repo-warning {
-  display: flex;
-  gap: 6px;
-  align-items: flex-start;
-  padding: 9px 11px;
-  border-radius: 8px;
-  background: var(--warning-bg);
-  color: #a25b00;
-  font-size: 11.5px;
-  line-height: 1.55;
-  margin-bottom: 14px;
-}
-
-.clear-hook {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11.5px;
-  color: var(--text3);
-  margin-top: 5px;
-  cursor: pointer;
-}
-
-.repo-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-top: 6px;
 }
 
 .settings-foot {
   display: flex;
   gap: 6px;
   align-items: flex-start;
-  color: var(--text3);
-  font-size: 11px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
   line-height: 1.6;
   padding: 4px 4px 20px;
-}
-
-.spin {
-  animation: spin 0.8s linear infinite;
-}
-
-@media (max-width: 760px) {
-  .settings-card {
-    padding: var(--s4);
-  }
-
-  .section-head {
-    gap: 8px;
-  }
 }
 </style>

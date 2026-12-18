@@ -31,7 +31,7 @@ function restoreEnv(previous) {
   }
 }
 
-test('Webhook 配置保存到加密数据库设置，保存后不再依赖环境变量', async () => {
+test('Webhook 配置只保存到加密数据库设置，环境变量中的值被忽略', async () => {
   const previous = snapshotEnv()
   try {
     process.env.MASTER_KEY = Buffer.alloc(32, 7).toString('base64')
@@ -42,32 +42,24 @@ test('Webhook 配置保存到加密数据库设置，保存后不再依赖环境
     const store = new MemorySettingsStore()
     const req = { ctx: { store }, account: { username: 'owner' } }
 
-    const fromEnv = await getWebhookSettings(store)
-    assert.equal(fromEnv.source, 'env')
-    assert.equal(fromEnv.webhookSecret, 'env-webhook-secret-0123456789')
+    // 环境变量不再作为回落来源：没有系统设置时就是未配置。
+    const before = await getWebhookSettings(store)
+    assert.equal(before.source, 'none')
+    assert.equal(before.stored, false)
+    assert.equal(before.webhookSecret, '')
+    assert.equal(before.makersApiToken, '')
+    assert.equal(before.makersProjectId, '')
 
-    // 页面首次保存时留空密钥：保留当前 env 值并复制进数据库，此后 DB 是权威来源。
-    await saveWebhookSettings(req, {
-      makersProjectId: 'makers-page-blog',
-      makersApiRegion: 'china',
-    })
+    // 页面留空保存不会悄悄采用环境变量里的旧值。
+    await saveWebhookSettings(req, { makersProjectId: 'makers-page-blog', makersApiRegion: 'china' })
     const stored = await store.getSetting(WEBHOOK_SETTING_KEY)
-    assert.equal(JSON.stringify(stored.value).includes('env-webhook-secret'), false)
-    assert.equal(JSON.stringify(stored.secret).includes('env-webhook-secret'), false)
-    const fromDb = await getWebhookSettings(store)
-    assert.equal(fromDb.source, 'database')
-    assert.equal(fromDb.webhookSecret, 'env-webhook-secret-0123456789')
-    assert.equal(fromDb.makersApiToken, 'env-makers-token-0123456789')
-    assert.equal(fromDb.makersProjectId, 'makers-page-blog')
-
-    // 删除 env 值后仍可从数据库解密并读取。
-    delete process.env.WEBHOOK_SECRET
-    delete process.env.MAKERS_API_TOKEN
-    delete process.env.MAKERS_PROJECT_ID
-    delete process.env.MAKERS_API_REGION
-    const stillThere = await getWebhookSettings(store)
-    assert.equal(stillThere.webhookSecret, 'env-webhook-secret-0123456789')
-    assert.equal(stillThere.makersApiToken, 'env-makers-token-0123456789')
+    assert.equal(stored.secret, null)
+    const savedEmpty = await getWebhookSettings(store)
+    assert.equal(savedEmpty.source, 'database')
+    assert.equal(savedEmpty.stored, true)
+    assert.equal(savedEmpty.webhookSecret, '')
+    assert.equal(savedEmpty.makersApiToken, '')
+    assert.equal(savedEmpty.makersProjectId, 'makers-page-blog')
 
     await saveWebhookSettings(req, {
       webhookSecret: 'page-webhook-secret-0123456789',
@@ -78,21 +70,34 @@ test('Webhook 配置保存到加密数据库设置，保存后不再依赖环境
     const saved = await getWebhookSettings(store)
     assert.equal(saved.webhookSecret, 'page-webhook-secret-0123456789')
     assert.equal(saved.makersApiToken, 'page-makers-token-0123456789')
-    assert.equal(store.audits.length, 2)
+    assert.equal(JSON.stringify(stored.value).includes('page-webhook-secret'), false)
+    assert.equal(JSON.stringify(stored.secret).includes('page-webhook-secret'), false)
 
-    // 留空保持；显式清除后即使 env 仍有值也不再回落。
+    // 删除 env 值后仍可从数据库解密并读取。
+    delete process.env.WEBHOOK_SECRET
+    delete process.env.MAKERS_API_TOKEN
+    delete process.env.MAKERS_PROJECT_ID
+    delete process.env.MAKERS_API_REGION
+    const stillThere = await getWebhookSettings(store)
+    assert.equal(stillThere.webhookSecret, 'page-webhook-secret-0123456789')
+    assert.equal(stillThere.makersApiToken, 'page-makers-token-0123456789')
+
+    // 留空保持；显式清除后即使 env 仍有值也不再出现。
     process.env.WEBHOOK_SECRET = 'env-must-not-reappear'
     await saveWebhookSettings(req, { webhookSecret: '', makersApiToken: '', clearWebhookSecret: true, clearMakersApiToken: true })
     const cleared = await getWebhookSettings(store)
     assert.equal(cleared.webhookSecret, '')
     assert.equal(cleared.makersApiToken, '')
     assert.equal(cleared.stored, true)
+    assert.equal(cleared.makersProjectId, 'makers-page-blog')
+    assert.equal(store.audits.length, 3)
+    assert.equal(store.audits[2][1], 'settings.webhook')
   } finally {
     restoreEnv(previous)
   }
 })
 
-test('Webhook 页面配置校验不合法区域与过短的密钥/Token', async () => {
+test('Webhook 系统设置校验不合法区域与过短的密钥/Token', async () => {
   const previous = snapshotEnv()
   try {
     process.env.MASTER_KEY = Buffer.alloc(32, 7).toString('base64')

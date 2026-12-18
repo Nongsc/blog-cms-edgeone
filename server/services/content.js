@@ -16,10 +16,12 @@ import {
   asStringList,
   contractToPublic,
   contractToYaml,
+  coverToUrl,
   dateToIso,
   defaultContract,
   inferStatus,
   isKnownField,
+  normalizeFrontmatterCover,
   parseContract,
   validateFrontmatter,
 } from './schema.js'
@@ -217,7 +219,8 @@ export function buildIndexRow({ path, content, sha, sourceCommit }) {
     pub_date: dateToIso(data.date) || new Date().toISOString(),
     upd_date: null,
     body_md: parsed.body,
-    frontmatter: data,
+    // 投影里也统一存 cover 字符串，避免旧对象在列表/媒体引用等读取路径中继续扩散。
+    frontmatter: normalizeFrontmatterCover(data),
     content_sha: sha,
     source_commit: sourceCommit || '',
     indexed_at: new Date().toISOString(),
@@ -239,7 +242,8 @@ export function toPostListItem(row, extra = {}) {
     tags: asStringList(fm.tags),
     categories: [...asStringList(fm.categories), ...asStringList(fm.category)],
     description: typeof fm.description === 'string' ? fm.description : '',
-    cover: fm.cover && typeof fm.cover === 'object' ? fm.cover : null,
+    // Valaxy 1.0 的 cover 是单个图片 URL 字符串（旧对象写法也取 src 归一化）。
+    cover: coverToUrl(fm.cover) || null,
     wordCount: countWords(row.body_md),
     pending: Boolean(extra.pending),
     changeType: extra.changeType || null,
@@ -410,12 +414,15 @@ export function postEditorPayload(effective, contract, extra = {}) {
     throw new HttpError(422, 'POST_PARSE_ERROR', `文章解析失败：${error.message}`)
   }
   const known = new Set(Object.keys(contract.fields))
-  const unknownFields = Object.keys(parsed.data || {}).filter((key) => !known.has(key))
-  const validation = validateFrontmatter(parsed.data, contract)
+  // 旧版 CMS 写入的对象 cover 在编辑时即归一化为单个 URL 字符串，
+  // 这样之后任意一次保存都会把 legacy 对象写回为 Valaxy 1.0 要求的字符串。
+  const frontmatter = normalizeFrontmatterCover(parsed.data)
+  const unknownFields = Object.keys(frontmatter || {}).filter((key) => !known.has(key))
+  const validation = validateFrontmatter(frontmatter, contract)
   return {
     path: effective.path,
     content: effective.content,
-    frontmatter: parsed.data,
+    frontmatter,
     body: parsed.body,
     baseSha: effective.baseSha,
     baseContent: effective.baseContent,
@@ -491,6 +498,12 @@ export async function createPost(req, input) {
   frontmatter.slug = slug
   if (!frontmatter.date) frontmatter.date = nowDateString()
   if (!frontmatter.status) frontmatter.status = 'draft'
+  // cover 只能是单个图片 URL 字符串：接受旧对象写法时取 src 归一化。
+  if (frontmatter.cover !== undefined) {
+    const cover = coverToUrl(frontmatter.cover)
+    if (cover) frontmatter.cover = cover
+    else delete frontmatter.cover
+  }
   const validation = validateFrontmatter(frontmatter, contract)
   if (validation.errors.length) {
     throw new HttpError(422, 'FRONTMATTER_INVALID', 'frontmatter 校验未通过', { errors: validation.errors, warnings: validation.warnings })
@@ -519,6 +532,12 @@ function normalizeFrontmatterUpdates(input, contract) {
     if (value === undefined) continue
     if (value === null) {
       updates[key] = null
+      continue
+    }
+    // cover 固定为单个图片 URL 字符串（旧版 { src, width, height, alt } 对象自动取 src）。
+    if (key === 'cover') {
+      const cover = coverToUrl(value)
+      updates[key] = cover || null
       continue
     }
     if (field.type === 'string[]') {
@@ -589,13 +608,20 @@ export async function updatePost(req, input) {
   const working = effective.content
   const updates = normalizeFrontmatterUpdates(input?.frontmatter, contract)
   let next = working
-  if (Object.keys(updates).length) {
-    try {
-      next = applyFrontmatterUpdates(next, updates)
-    } catch (error) {
-      if (error instanceof HttpError) throw error
-      throw new HttpError(422, 'FRONTMATTER_PARSE_ERROR', `frontmatter 无法解析：${error.message}`)
+  try {
+    // 兼容旧数据：如果当前草稿/仓库里还是对象 cover，就算这次没改 cover 也顺手归一化成 src 字符串，
+    // 保证下一次保存不会再延续会导致 Valaxy 构建失败的 cover 对象格式。
+    const currentParsed = safeParseFrontmatter(next)
+    if (currentParsed.parsed && currentParsed.parsed.data) {
+      const normalized = normalizeFrontmatterCover(currentParsed.parsed.data)
+      if (normalized !== currentParsed.parsed.data) next = applyFrontmatterUpdates(next, { cover: normalized.cover })
     }
+    if (Object.keys(updates).length) {
+      next = applyFrontmatterUpdates(next, updates)
+    }
+  } catch (error) {
+    if (error instanceof HttpError) throw error
+    throw new HttpError(422, 'FRONTMATTER_PARSE_ERROR', `frontmatter 无法解析：${error.message}`)
   }
   if (typeof input?.body === 'string') next = replaceBody(next, input.body)
   assertContentSize(next)

@@ -1,6 +1,6 @@
 import { HttpError } from '../http.js'
 import { encryptSecret, decryptSecret } from '../crypto.js'
-import { env, isDemo } from '../env.js'
+import { isDemo } from '../env.js'
 import { GitHubRepo } from '../git/github.js'
 import { getRepoForRequest, getRepositorySetting } from './context.js'
 import { getMediaSetting, mediaSettingView } from './media.js'
@@ -98,12 +98,12 @@ export async function verifyAndSaveRepo(req, input) {
   if (!store) throw new HttpError(503, 'STORE_UNAVAILABLE', '数据存储不可用')
   const { repo, branch } = cleanRepoInput(input)
   const existing = await store.getSetting('repository').catch(() => null)
-  // 输入 > 已保存密文 > 环境变量回落（用户把 GitHub 配置在 .env.local 时，
-  // 首次向导可以留空 Token，直接验证并加密保存到 PG）。
+  // 输入 > 已保存密文 > 演示占位。GitHub 配置只保存在系统设置（加密入库），
+  // 不读取 GITHUB_TOKEN 环境变量。
   const token =
     String(input?.token || '').trim() ||
     decryptSecret(existing?.secret) ||
-    (isDemo() ? 'demo-token' : env('GITHUB_TOKEN')) ||
+    (isDemo() ? 'demo-token' : '') ||
     ''
   if (!token) throw new HttpError(422, 'TOKEN_REQUIRED', 'GitHub Token 为必填项')
   let verification

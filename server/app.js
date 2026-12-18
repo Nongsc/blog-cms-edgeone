@@ -7,6 +7,7 @@ import { createPublicAuthRouter, createAccountRouter } from './routes/auth.js'
 import { createOnboardingRouter } from './routes/onboarding.js'
 import { createSettingsRouter } from './routes/settings.js'
 import { createContentRouter } from './routes/content.js'
+import { createExtensionsRouter } from './routes/extensions.js'
 import { createChangesetRouter } from './routes/changeset.js'
 import { createMediaRouter } from './routes/media.js'
 import { createDeployRouter, createWebhookRouter } from './routes/deploy.js'
@@ -102,6 +103,7 @@ export function createApiApp() {
   api.use(createSettingsRouter())
   api.use(createWorkspaceRouter())
   api.use(createContentRouter())
+  api.use(createExtensionsRouter())
   api.use(createChangesetRouter())
   api.use(createMediaRouter())
   api.use(createDeployRouter())

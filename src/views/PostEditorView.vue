@@ -3,25 +3,24 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import {
   ArrowLeft,
-  Save,
-  LoaderCircle,
+  Check,
   CircleCheck,
-  TriangleAlert,
-  Columns2,
-  ImagePlus,
-  Undo2,
-  FileText,
-  Sparkles,
-} from 'lucide-vue-next'
+  Document,
+  DocumentCopy,
+  Loading,
+  MagicStick,
+  Picture,
+  RefreshLeft,
+  Warning,
+} from '@element-plus/icons-vue'
 import { api } from '@/api/client'
-import { useUiStore } from '@/stores/ui'
-import { useWorkspaceStore } from '@/stores/workspace'
+import { useUiStore } from '@/store/modules/cmsUi'
+import { useWorkspaceStore } from '@/store/modules/cmsWorkspace'
 import MonacoEditor from '@/components/MonacoEditor.vue'
 import MonacoDiff from '@/components/MonacoDiff.vue'
 import FrontmatterForm from '@/components/FrontmatterForm.vue'
 import PostPreview from '@/components/PostPreview.vue'
 import MediaPickerDialog from '@/components/MediaPickerDialog.vue'
-import BaseModal from '@/components/BaseModal.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -103,6 +102,11 @@ const saveStateMeta = computed(() => {
   if (saveState.value === 'error') return { cls: 'r', label: '保存失败' }
   if (dirty.value) return { cls: 'o', label: '有未保存修改' }
   return { cls: 'g', label: lastSavedAt.value ? '已保存到草稿集' : '已是最新' }
+})
+const saveStateTagType = computed<'success' | 'warning' | 'danger'>(() => {
+  if (saveStateMeta.value.cls === 'g') return 'success'
+  if (saveStateMeta.value.cls === 'r') return 'danger'
+  return 'warning'
 })
 
 function clone<T>(value: T): T {
@@ -442,119 +446,115 @@ watch(
 </script>
 
 <template>
-  <div>
-    <div v-if="loading" class="loading-block"><span class="spinner" /> 加载文章…</div>
+  <div class="cms-page">
+    <el-card v-if="loading" shadow="never">
+      <el-skeleton :rows="6" animated />
+    </el-card>
 
-    <div v-else-if="loadError" class="card">
-      <div class="empty">
-        <TriangleAlert :size="34" class="ico" />
-        <b>{{ loadError }}</b>
-        <span>请返回文章列表重新选择。</span>
-        <div class="mt4"><RouterLink to="/posts" class="btn pri sm">返回文章列表</RouterLink></div>
-      </div>
-    </div>
+    <el-card v-else-if="loadError" shadow="never">
+      <el-empty :image-size="88">
+        <template #description>
+          <p class="load-error-title">{{ loadError }}</p>
+          <p class="cms-muted cms-small">请返回文章列表重新选择。</p>
+        </template>
+        <el-button type="primary" :icon="ArrowLeft" @click="router.push('/posts')">返回文章列表</el-button>
+      </el-empty>
+    </el-card>
 
-    <div v-else-if="isDeleteDraft" class="card">
-      <div class="alert r" style="margin-bottom: 16px">
-        <TriangleAlert :size="18" class="ico" />
-        <div>
-          <b>这篇文章已经被加入待删除改动</b>
-          <span> 提交草稿集后才会从 GitHub 移除。现在不能直接编辑，以免与删除意图冲突。</span>
-        </div>
+    <el-card v-else-if="isDeleteDraft" shadow="never">
+      <el-alert type="error" :closable="false" show-icon title="这篇文章已经被加入待删除改动">
+        提交草稿集后才会从 GitHub 移除。现在不能直接编辑，以免与删除意图冲突。
+      </el-alert>
+      <div class="cms-row cms-mt">
+        <el-button :icon="RefreshLeft" @click="undoDeleteDraft">撤销删除改动</el-button>
+        <el-button :icon="ArrowLeft" @click="router.push('/posts')">返回文章列表</el-button>
       </div>
-      <div class="flex" style="gap: 8px">
-        <button class="btn gho" type="button" @click="undoDeleteDraft"><Undo2 :size="15" /> 撤销删除改动</button>
-        <RouterLink to="/posts" class="btn gho">返回文章列表</RouterLink>
-      </div>
-    </div>
+    </el-card>
 
     <template v-else>
-      <div class="editor-head">
-        <div class="editor-head-left">
-          <RouterLink to="/posts" class="icon-btn" title="返回文章列表"><ArrowLeft :size="18" /></RouterLink>
-          <div style="min-width: 0">
-            <h1>{{ titleForDisplay }}</h1>
-            <div class="editor-meta">
-              <span class="mono">{{ path }}</span>
-              <span>·</span>
-              <span>{{ changeType === 'create' ? '新建' : '修改' }}草稿</span>
-              <span>·</span>
-              <span>baseSha <span class="mono">{{ baseSha ? baseSha.slice(0, 7) : '—' }}</span></span>
-            </div>
+      <div class="cms-page-head">
+        <div class="cms-page-head__main">
+          <div class="editor-title-row">
+            <el-button
+              circle
+              text
+              :icon="ArrowLeft"
+              title="返回文章列表"
+              aria-label="返回文章列表"
+              @click="router.push('/posts')"
+            />
+            <h2 class="cms-page-title editor-title">{{ titleForDisplay }}</h2>
+          </div>
+          <div class="editor-meta cms-row cms-small cms-muted">
+            <span class="cms-mono">{{ path }}</span>
+            <span>·</span>
+            <span>{{ changeType === 'create' ? '新建' : '修改' }}草稿</span>
+            <span>·</span>
+            <span>baseSha <span class="cms-mono">{{ baseSha ? baseSha.slice(0, 7) : '—' }}</span></span>
           </div>
         </div>
-        <div class="editor-actions">
-          <span class="save-state" :class="saveStateMeta.cls">
-            <LoaderCircle v-if="saving" :size="13" class="spin" />
-            <CircleCheck v-else-if="saveStateMeta.cls === 'g'" :size="13" />
-            <TriangleAlert v-else :size="13" />
-            {{ saveStateMeta.label }}
-          </span>
-          <button class="btn gho sm" type="button" :disabled="saving || !hasDraft" @click="showDiff = true">
-            <Columns2 :size="15" /> Diff
-          </button>
-          <button class="btn gho sm" type="button" @click="toggleSplit">
-            <Columns2 :size="15" /> {{ splitPreview ? '关闭预览' : '分栏预览' }}
-          </button>
-          <button class="btn pri" type="button" :disabled="saving" @click="saveNow(true)">
-            <LoaderCircle v-if="saving" :size="15" class="spin" /><Save v-else :size="15" /> 保存到草稿集
-          </button>
+        <div class="cms-page-actions">
+          <el-tag :type="saveStateTagType" size="small" effect="light" round class="save-state-tag">
+            <el-icon v-if="saving" class="is-loading"><Loading /></el-icon>
+            <el-icon v-else-if="saveStateMeta.cls === 'g'"><CircleCheck /></el-icon>
+            <el-icon v-else><Warning /></el-icon>
+            <span class="save-state-label">{{ saveStateMeta.label }}</span>
+          </el-tag>
+          <el-radio-group :model-value="splitPreview ? 'split' : 'edit'" size="small" @change="toggleSplit">
+            <el-radio-button value="edit">编辑</el-radio-button>
+            <el-radio-button value="split">分栏预览</el-radio-button>
+          </el-radio-group>
+          <el-button size="small" :icon="DocumentCopy" :disabled="saving || !hasDraft" @click="showDiff = true">Diff</el-button>
+          <el-button type="primary" :icon="Check" :loading="saving" :disabled="saving" @click="saveNow(true)">保存到草稿集</el-button>
         </div>
       </div>
 
-      <div v-if="backupAvailable" class="alert o">
-        <TriangleAlert :size="18" class="ico" />
-        <div>
-          <b>发现本地未保存内容</b>
-          <span> 时间：{{ new Date(backupTimestamp).toLocaleString('zh-CN') }}。可能是上次刷新或离开前的最后输入。</span>
+      <el-alert v-if="backupAvailable" type="warning" :closable="false" show-icon title="发现本地未保存内容">
+        <div class="cms-row alert-row">
+          <span>时间：{{ new Date(backupTimestamp).toLocaleString('zh-CN') }}。可能是上次刷新或离开前的最后输入。</span>
+          <el-button size="small" type="primary" @click="restoreBackup">恢复</el-button>
+          <el-button size="small" @click="discardBackup">丢弃</el-button>
         </div>
-        <button class="btn sm pri" type="button" style="margin-left: auto" @click="restoreBackup">恢复</button>
-        <button class="btn sm gho" type="button" @click="discardBackup">丢弃</button>
-      </div>
+      </el-alert>
 
-      <div v-if="saveError" class="alert r">
-        <TriangleAlert :size="18" class="ico" />
-        <div>
-          <b>草稿保存失败</b>
-          <span> {{ saveError }}。输入内容已保留在当前页面与本地备份中。</span>
-        </div>
-      </div>
+      <el-alert v-if="saveError" type="error" :closable="false" show-icon title="草稿保存失败">
+        {{ saveError }}。输入内容已保留在当前页面与本地备份中。
+      </el-alert>
 
-      <div v-if="validation.errors.length" class="alert r">
-        <TriangleAlert :size="18" class="ico" />
-        <div>
-          <b>frontmatter 校验未通过</b>
-          <span> 请修正标红字段后再保存。错误详情：{{ validation.errors.map((item) => item.message).join('；') }}</span>
-        </div>
-      </div>
-      <div v-else-if="validation.warnings.length" class="alert o">
-        <TriangleAlert :size="18" class="ico" />
-        <div>
-          <b>提示</b>
-          <span> {{ validation.warnings.map((item) => item.message).slice(0, 4).join('；') }}{{ validation.warnings.length > 4 ? ` 等 ${validation.warnings.length} 条` : '' }}</span>
-        </div>
-      </div>
+      <el-alert
+        v-if="validation.errors.length"
+        type="error"
+        :closable="false"
+        show-icon
+        title="frontmatter 校验未通过"
+      >
+        请修正标红字段后再保存。错误详情：{{ validation.errors.map((item) => item.message).join('；') }}
+      </el-alert>
+      <el-alert
+        v-else-if="validation.warnings.length"
+        type="warning"
+        :closable="false"
+        show-icon
+        title="提示"
+      >
+        {{ validation.warnings.map((item) => item.message).slice(0, 4).join('；') }}{{ validation.warnings.length > 4 ? ` 等 ${validation.warnings.length} 条` : '' }}
+      </el-alert>
 
-      <div class="editor-layout" :class="{ 'split-on': splitPreview }">
-        <div class="editor-main">
-          <div class="editor-card">
-            <div class="editor-bar">
-              <div class="editor-file">
-                <FileText :size="15" />
-                <span class="mono">{{ path }}</span>
+      <div class="editor-layout">
+        <div class="editor-main cms-stack">
+          <el-card shadow="never" :body-style="{ padding: '0' }" class="editor-card">
+            <template #header>
+              <div class="cms-card-header editor-card-head">
+                <el-icon><Document /></el-icon>
+                <span class="cms-mono editor-file">{{ path }}</span>
+                <span class="cms-grow" />
+                <span class="cms-muted cms-small editor-file-meta">
+                  Markdown · LF · UTF-8 · {{ lineCount }} 行 · {{ wordCount }} 字
+                </span>
+                <el-button size="small" :icon="Picture" title="从图片库插入图片" @click="openImagePicker">插入图片</el-button>
               </div>
-              <div class="editor-bar-right">
-                <button class="bar-btn" type="button" title="从图片库插入图片" @click="openImagePicker">
-                  <ImagePlus :size="14" /> 插入图片
-                </button>
-                <span>Markdown</span>
-                <span>·</span>
-                <span>LF · UTF-8</span>
-                <span>·</span>
-                <span>{{ lineCount }} 行 · {{ wordCount }} 字</span>
-              </div>
-            </div>
-            <div class="editor-panes">
+            </template>
+            <div class="editor-panes" :class="{ 'split-on': splitPreview }">
               <div class="editor-pane">
                 <MonacoEditor
                   ref="editorRef"
@@ -567,47 +567,52 @@ watch(
               </div>
               <div v-if="splitPreview" class="preview-pane">
                 <div class="preview-bar">
-                  <Sparkles :size="14" /> 实时预览
-                  <span>最终样式以 Valaxy 主题为准</span>
+                  <el-icon><MagicStick /></el-icon>
+                  <span>实时预览</span>
+                  <span class="cms-grow" />
+                  <span class="cms-muted cms-small">最终样式以 Valaxy 主题为准</span>
                 </div>
                 <div class="preview-scroll">
                   <PostPreview :markdown="body" />
                 </div>
               </div>
             </div>
-            <div class="editor-foot">
-              <span><span class="dot" /> 自动保存：输入停止约 0.9 秒后写入草稿集</span>
-              <span class="spacer" />
+            <div class="editor-foot cms-row cms-small cms-muted">
+              <span><span class="editor-dot" /> 自动保存：输入停止约 0.9 秒后写入草稿集</span>
+              <span class="cms-grow" />
               <span v-if="lastSavedAt">上次保存 {{ lastSavedAt.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) }}</span>
               <span v-else>尚未保存到草稿集</span>
             </div>
-          </div>
+          </el-card>
 
-          <div v-if="unknownFields.length" class="alert b" style="margin-top: 14px">
-            <Sparkles :size="18" class="ico" />
-            <div>
-              <b>未知字段保留（A-07）</b>
-              <span> 本文件含字段契约未收录的字段：</span>
-              <span v-for="field in unknownFields" :key="field" class="tag n mono" style="margin-left: 4px">{{ field }}</span>
+          <el-alert v-if="unknownFields.length" type="info" :closable="false" show-icon title="未知字段保留（A-07）">
+            <div class="cms-row">
+              <span>本文件含字段契约未收录的字段：</span>
+              <el-tag v-for="field in unknownFields" :key="field" type="info" size="small" class="cms-mono">{{ field }}</el-tag>
               <span>，表单不会改写它们。</span>
             </div>
-          </div>
+          </el-alert>
 
           <div class="editor-hint">
-            <button class="btn sm gho" type="button" @click="discardDraft" :disabled="!hasDraft && !dirty">
-              <Undo2 :size="14" /> 放弃草稿改动
-            </button>
-            <span class="muted small">保存只写入草稿集；在提交页确认总 diff 并复核每个 baseSha 后，才会生成 GitHub 单 commit。</span>
+            <el-button size="small" :icon="RefreshLeft" :disabled="!hasDraft && !dirty" @click="discardDraft">
+              放弃草稿改动
+            </el-button>
+            <span class="cms-muted cms-small">
+              保存只写入草稿集；在提交页确认总 diff 并复核每个 baseSha 后，才会生成 GitHub 单 commit。
+            </span>
           </div>
         </div>
 
         <aside class="editor-side">
-          <div class="card compact side-card">
-            <div class="card-head" style="margin-bottom: 14px">
-              <FileText :size="17" class="ico" /> Frontmatter
-              <span class="spacer" />
-              <span class="tag n">Schema 驱动</span>
-            </div>
+          <el-card shadow="never" class="side-card">
+            <template #header>
+              <div class="cms-card-header">
+                <el-icon><Document /></el-icon>
+                <span>Frontmatter</span>
+                <span class="cms-grow" />
+                <el-tag type="info" size="small">Schema 驱动</el-tag>
+              </div>
+            </template>
             <FrontmatterForm
               v-model="frontmatter"
               :fields="contract.fields || []"
@@ -619,30 +624,45 @@ watch(
               @update:model-value="onFrontmatterUpdate"
             />
             <div class="form-foot">
-              <CircleCheck :size="13" style="color: var(--success)" />
+              <el-icon><CircleCheck /></el-icon>
               <span>只修改表单变更的字段；注释、字段顺序和未知字段原样保留。</span>
             </div>
-          </div>
-          <div class="card compact side-card">
-            <div class="card-head" style="margin-bottom: 10px"><Sparkles :size="17" class="ico" /> 发布提示</div>
+          </el-card>
+          <el-card shadow="never" class="side-card">
+            <template #header>
+              <div class="cms-card-header">
+                <el-icon><MagicStick /></el-icon>
+                <span>发布提示</span>
+              </div>
+            </template>
             <ul class="tips-list">
               <li>标题、日期、slug 等字段改动会进入草稿集，等待提交。</li>
               <li>图片在图片库上传后，通过「插入图片」从 COS 图片库选择并插入 Markdown 链接。</li>
               <li>标签不在受控词表时，提交会被 L-06 阻断；可以先到分类与标签页补录。</li>
               <li>提交后的构建结果由 Webhook 回传，请以部署记录为准。</li>
             </ul>
-          </div>
+          </el-card>
         </aside>
       </div>
 
-      <BaseModal :open="showDiff" title="草稿 Diff" wide @close="showDiff = false">
-        <template #icon><Columns2 :size="18" style="color: var(--theme)" /></template>
-        <div class="diff-head-note">仓库正文 → 当前正文（frontmatter 字段改动请到草稿集查看总 diff）</div>
+      <el-dialog
+        v-model="showDiff"
+        title="草稿 Diff"
+        width="min(880px, 94vw)"
+        append-to-body
+        destroy-on-close
+        align-center
+        class="cms-dialog"
+      >
+        <div class="cms-row cms-small cms-muted diff-head-note">
+          <el-icon><DocumentCopy /></el-icon>
+          <span>仓库正文 → 当前正文（frontmatter 字段改动请到草稿集查看总 diff）</span>
+        </div>
         <MonacoDiff :original="baseBodyForDiff" :modified="body" language="markdown" height="520px" />
         <template #footer>
-          <button class="btn gho" type="button" @click="showDiff = false">关闭</button>
+          <el-button @click="showDiff = false">关闭</el-button>
         </template>
-      </BaseModal>
+      </el-dialog>
 
       <MediaPickerDialog :open="pickerOpen" title="插入图片" @close="pickerOpen = false" @select="onMediaSelected" />
     </template>
@@ -650,74 +670,37 @@ watch(
 </template>
 
 <style scoped>
-.editor-head {
+.editor-title-row {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 18px;
-  flex-wrap: wrap;
-}
-
-.editor-head-left {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
+  align-items: center;
+  gap: 4px;
   min-width: 0;
+  flex-wrap: nowrap;
 }
 
-.editor-head h1 {
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 1.4;
+.editor-title {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 720px;
 }
 
 .editor-meta {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  align-items: center;
   margin-top: 4px;
-  font-size: 11px;
-  color: var(--text3);
+  gap: 6px;
 }
 
-.editor-actions {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
-.save-state {
+.save-state-tag {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 11.5px;
-  padding: 4px 9px;
-  border-radius: 16px;
-  background: var(--bg);
-  color: var(--text2);
-  white-space: nowrap;
 }
 
-.save-state.g {
-  background: var(--success-bg);
-  color: #07841f;
+.save-state-tag .el-icon {
+  margin-right: 4px;
 }
 
-.save-state.o {
-  background: var(--warning-bg);
-  color: #a25b00;
-}
-
-.save-state.r {
-  background: var(--error-bg);
-  color: #cb272d;
+.alert-row {
+  gap: 10px;
 }
 
 .editor-layout {
@@ -727,68 +710,25 @@ watch(
   align-items: start;
 }
 
-.editor-main {
-  min-width: 0;
-}
-
-.editor-card {
-  background: #1e1e1e;
-  border-radius: var(--r-lg);
-  overflow: hidden;
-  box-shadow: var(--shadow);
-}
-
-.editor-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 36px;
-  padding: 0 12px;
-  background: #252526;
-  border-bottom: 1px solid #333;
-  color: #9b9b9b;
-  font-size: 11.5px;
+.editor-card-head {
+  flex-wrap: wrap;
 }
 
 .editor-file {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  color: #c8c8c8;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.editor-bar-right {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.editor-file-meta {
   white-space: nowrap;
-}
-
-.bar-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  border: 1px solid #3c3c3c;
-  background: #2d2d2d;
-  color: #c5c5c5;
-  border-radius: 5px;
-  font-size: 11px;
-  padding: 3px 8px;
-}
-
-.bar-btn:hover {
-  border-color: #5663ff;
-  color: #fff;
 }
 
 .editor-panes {
   display: flex;
   min-height: 600px;
+  background: #1e1e1e;
 }
 
 .editor-pane {
@@ -796,37 +736,29 @@ watch(
   min-width: 0;
 }
 
-.editor-panes.split .editor-pane {
+.editor-panes.split-on .editor-pane {
   width: 50%;
   flex: 0 0 50%;
-  border-right: 1px solid #333;
+  border-right: 1px solid var(--el-border-color-darker);
 }
 
 .preview-pane {
   flex: 1;
   min-width: 0;
-  background: #fff;
+  background: var(--el-bg-color);
   display: flex;
   flex-direction: column;
 }
 
 .preview-bar {
-  height: 34px;
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 0 12px;
-  background: #fafbfc;
-  border-bottom: 1px solid var(--border);
-  font-size: 11.5px;
-  color: var(--text2);
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  font-size: 12px;
+  color: var(--el-text-color-regular);
   flex-shrink: 0;
-}
-
-.preview-bar span {
-  margin-left: auto;
-  color: var(--text3);
-  font-size: 10.5px;
 }
 
 .preview-scroll {
@@ -836,22 +768,17 @@ watch(
 }
 
 .editor-foot {
-  display: flex;
-  align-items: center;
-  gap: 12px;
   padding: 8px 12px;
-  background: #1b1b1b;
-  color: #8d8d8d;
-  border-top: 1px solid #333;
-  font-size: 11px;
+  border-top: 1px solid var(--el-border-color-lighter);
+  background: var(--el-fill-color-lighter);
 }
 
-.editor-foot .dot {
+.editor-dot {
   display: inline-block;
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #4ec9b0;
+  background: var(--el-color-success);
   margin-right: 4px;
 }
 
@@ -859,14 +786,13 @@ watch(
   display: flex;
   gap: 10px;
   align-items: center;
-  margin-top: 14px;
   flex-wrap: wrap;
 }
 
 .editor-side {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
   min-width: 0;
 }
 
@@ -878,20 +804,26 @@ watch(
   display: flex;
   gap: 6px;
   align-items: flex-start;
-  border-top: 1px solid var(--border-soft);
-  margin-top: 8px;
+  border-top: 1px solid var(--el-border-color-lighter);
+  margin-top: 10px;
   padding-top: 12px;
-  font-size: 11px;
-  color: var(--text3);
-  line-height: 1.5;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  line-height: 1.55;
+}
+
+.form-foot .el-icon {
+  color: var(--el-color-success);
+  margin-top: 2px;
+  flex-shrink: 0;
 }
 
 .tips-list {
   list-style: none;
   padding: 0;
   margin: 0;
-  font-size: 11.5px;
-  color: var(--text2);
+  font-size: 12px;
+  color: var(--el-text-color-regular);
   line-height: 1.7;
   display: flex;
   flex-direction: column;
@@ -911,26 +843,23 @@ watch(
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: var(--theme);
+  background: var(--el-color-primary);
 }
 
 .diff-head-note {
-  font-size: 12px;
-  color: var(--text2);
   margin-bottom: 10px;
 }
 
-.spin {
-  animation: spin 0.8s linear infinite;
+.load-error-title {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
 }
 
 @media (max-width: 1120px) {
   .editor-layout {
     grid-template-columns: 1fr;
-  }
-
-  .editor-side {
-    position: static;
   }
 }
 
@@ -940,10 +869,11 @@ watch(
     min-height: 0;
   }
 
-  .editor-panes.split .editor-pane {
+  .editor-panes.split-on .editor-pane {
     width: 100%;
+    flex: none;
     border-right: 0;
-    border-bottom: 1px solid #333;
+    border-bottom: 1px solid var(--el-border-color-darker);
   }
 
   .preview-pane {
@@ -954,15 +884,16 @@ watch(
     max-height: 400px;
   }
 
-  .editor-bar-right > span,
-  .editor-bar-right > span:nth-child(3),
-  .editor-bar-right > span:nth-child(4) {
-    display: none;
+  .editor-title {
+    white-space: normal;
   }
 
-  .editor-head h1 {
-    max-width: 100%;
-    white-space: normal;
+  .editor-foot {
+    flex-wrap: wrap;
+  }
+
+  .editor-file-meta {
+    display: none;
   }
 }
 </style>

@@ -1,13 +1,19 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
-import { Image as ImageIcon, Search, UploadCloud } from 'lucide-vue-next'
+import { computed, ref, watch } from 'vue'
+import { Loading, Picture, Search } from '@element-plus/icons-vue'
 import { api, formatBytes } from '@/api/client'
-import BaseModal from './BaseModal.vue'
-import { useUiStore } from '@/stores/ui'
+import { useUiStore } from '@/store/modules/cmsUi'
 
 const props = withDefaults(defineProps<{ open: boolean; title?: string }>(), { title: '从图片库选择' })
 const emit = defineEmits<{ close: []; select: [media: any] }>()
 const ui = useUiStore()
+
+const visible = computed({
+  get: () => props.open,
+  set: (value: boolean) => {
+    if (!value) emit('close')
+  },
+})
 
 const items = ref<any[]>([])
 const total = ref(0)
@@ -55,90 +61,105 @@ function choose(item: any) {
 </script>
 
 <template>
-  <BaseModal :open="open" :title="title" wide @close="emit('close')">
-    <template #icon>
-      <ImageIcon :size="18" style="color: var(--theme)" />
-    </template>
+  <el-dialog
+    v-model="visible"
+    :title="title"
+    width="min(900px, 94vw)"
+    append-to-body
+    destroy-on-close
+    align-center
+    class="cms-dialog"
+  >
     <div class="picker-toolbar">
-      <div class="search-wrap">
-        <Search :size="15" />
-        <input
-          v-model="q"
-          class="inp sm"
-          placeholder="搜索文件名或 alt"
-          @keyup.enter="load(true)"
-        />
-      </div>
-      <button class="btn gho sm" type="button" @click="load(true)">搜索</button>
-      <span class="spacer" />
-      <span class="muted small">共 {{ total }} 张</span>
+      <el-input
+        v-model="q"
+        class="picker-search"
+        placeholder="搜索文件名或 alt"
+        clearable
+        :prefix-icon="Search"
+        @keyup.enter="load(true)"
+        @clear="load(true)"
+      />
+      <el-button :icon="Search" @click="load(true)">搜索</el-button>
+      <span class="picker-total cms-muted cms-small">共 {{ total }} 张</span>
     </div>
 
-    <div v-if="error" class="alert r">{{ error }}</div>
-    <div v-else-if="loading && !items.length" class="loading-block">
-      <span class="spinner" /> 加载图片库…
+    <el-alert v-if="error" type="error" :closable="false" show-icon :title="error" class="picker-alert" />
+    <div v-if="loading && !items.length" class="picker-loading">
+      <el-icon class="is-loading" :size="22"><Loading /></el-icon>
+      <span>加载图片库…</span>
     </div>
-    <div v-else-if="!items.length" class="empty">
-      <UploadCloud :size="32" class="ico" />
-      <b>图片库为空</b>
-      <span>请先到「图片库」上传图片。</span>
-    </div>
+    <el-empty v-else-if="!items.length" description="图片库为空" :image-size="72">
+      <div class="cms-muted cms-small">请先到「图片库」上传图片。</div>
+    </el-empty>
     <div v-else class="picker-grid">
-      <button
+      <el-card
         v-for="item in items"
         :key="item.id"
-        type="button"
+        shadow="hover"
         class="picker-card"
+        role="button"
+        tabindex="0"
         @click="choose(item)"
+        @keydown.enter.prevent="choose(item)"
+        @keydown.space.prevent="choose(item)"
       >
         <div class="picker-thumb">
-          <img :src="item.publicUrl" :alt="item.alt || item.originalName" loading="lazy" />
+          <el-image :src="item.publicUrl" :alt="item.alt || item.originalName" fit="cover" lazy>
+            <template #error>
+              <el-icon :size="24"><Picture /></el-icon>
+            </template>
+          </el-image>
         </div>
-        <div class="picker-name">{{ item.originalName }}</div>
+        <div class="picker-name" :title="item.originalName">{{ item.originalName }}</div>
         <div class="picker-meta">
           <span>{{ item.width || '—' }}×{{ item.height || '—' }}</span>
           <span>{{ formatBytes(item.bytes) }}</span>
         </div>
-      </button>
+      </el-card>
     </div>
 
-    <div v-if="items.length < total" class="pagination">
-      <button class="btn gho sm" type="button" :disabled="loading" @click="nextPage">
+    <div v-if="items.length < total" class="picker-more">
+      <el-button :disabled="loading" :loading="loading" @click="nextPage">
         {{ loading ? '加载中…' : '加载更多' }}
-      </button>
+      </el-button>
     </div>
     <template #footer>
-      <button class="btn gho" type="button" @click="emit('close')">关闭</button>
+      <el-button @click="emit('close')">关闭</el-button>
     </template>
-  </BaseModal>
+  </el-dialog>
 </template>
 
 <style scoped>
 .picker-toolbar {
   display: flex;
-  gap: 8px;
+  gap: 10px;
   align-items: center;
   margin-bottom: 14px;
   flex-wrap: wrap;
 }
 
-.search-wrap {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  padding: 0 8px;
-  color: var(--text3);
-  background: #fff;
+.picker-search {
+  width: 240px;
+  max-width: 100%;
 }
 
-.search-wrap .inp {
-  border: 0;
-  outline: 0;
-  height: 28px;
-  width: 210px;
-  padding: 0;
+.picker-total {
+  margin-left: auto;
+}
+
+.picker-alert {
+  margin-bottom: 12px;
+}
+
+.picker-loading {
+  min-height: 180px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
 }
 
 .picker-grid {
@@ -154,48 +175,59 @@ function choose(item: any) {
 }
 
 .picker-card {
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: #fff;
-  padding: 0;
-  overflow: hidden;
-  text-align: left;
-  transition: 0.15s;
+  cursor: pointer;
+  transition: border-color 0.15s;
 }
 
-.picker-card:hover {
-  border-color: var(--theme);
-  box-shadow: 0 4px 14px rgba(65, 95, 255, 0.12);
+.picker-card :deep(.el-card__body) {
+  padding: 0;
+}
+
+.picker-card:hover,
+.picker-card:focus-visible {
+  border-color: var(--el-color-primary);
+  outline: none;
 }
 
 .picker-thumb {
   height: 106px;
-  background: #f2f3f5;
+  background: var(--el-fill-color-light);
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
 }
 
-.picker-thumb img {
-  max-width: 100%;
-  max-height: 100%;
+.picker-thumb :deep(.el-image) {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.picker-thumb :deep(img) {
+  width: 100%;
+  height: 100%;
   object-fit: cover;
 }
 
 .picker-name {
-  font-size: 11.5px;
-  padding: 7px 8px 0;
+  font-size: 12px;
+  padding: 8px 10px 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .picker-meta {
-  padding: 3px 8px 8px;
-  font-size: 10.5px;
-  color: var(--text3);
+  padding: 4px 10px 10px;
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
   display: flex;
   gap: 6px;
+}
+
+.picker-more {
+  margin-top: 14px;
+  text-align: center;
 }
 </style>

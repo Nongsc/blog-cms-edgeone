@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import { asyncRoute, HttpError } from '../http.js'
+import { asyncRoute } from '../http.js'
 import {
   authenticateWebhook,
   deploySummary,
@@ -7,12 +7,8 @@ import {
   getWebhookInfo,
   listPushLogs,
   processWebhookEvent,
-  revertDeployment,
-  sendTestWebhookEvent,
-  syncDeployments,
-  triggerDeploymentHook,
 } from '../services/deploy.js'
-import { getWebhookSettings, saveWebhookSettings } from '../services/webhook-config.js'
+import { getWebhookSettings } from '../services/webhook-config.js'
 
 export function createDeployRouter() {
   const router = Router()
@@ -25,29 +21,11 @@ export function createDeployRouter() {
   router.get('/deploy/summary', asyncRoute(async (req, res) => {
     res.json({ data: await deploySummary(req) })
   }))
-  router.post('/deploy/sync', asyncRoute(async (req, res) => {
-    res.json({ data: await syncDeployments(req, { force: true }) })
-  }))
-  router.put('/deploy/webhook/config', asyncRoute(async (req, res) => {
-    await saveWebhookSettings(req, req.body || {})
-    res.json({ data: { webhook: await getWebhookInfo(req) } })
-  }))
+  // 部署由 EdgeOne Makers 控制：系统只读状态（GET /deploy/info、/push-log、/deploy/:sha）
+  // 并接收回调（POST /webhook/makers）。不提供回滚、触发、配置、自检或手动同步接口；
+  // 需要在 Makers 控制台查看/处理部署。Webhook 配置入口在“系统设置”(/settings/webhook)。
   router.get('/deploy/:sha', asyncRoute(async (req, res) => {
     res.json({ data: await getPushLog(req, req.params.sha) })
-  }))
-  router.post('/deploy/webhook/selftest', asyncRoute(async (req, res) => {
-    const eventType = String(req.body?.eventType || 'deployment.created')
-    if (!['deployment.created', 'deployment.succeeded', 'deployment.failed'].includes(eventType)) {
-      throw new HttpError(422, 'EVENT_TYPE_INVALID', 'eventType 必须是 deployment.created / succeeded / failed')
-    }
-    const result = await sendTestWebhookEvent(req, { eventType, commitSha: req.body?.commitSha })
-    res.json({ data: result })
-  }))
-  router.post('/deploy/:sha/revert', asyncRoute(async (req, res) => {
-    res.json({ data: await revertDeployment(req, req.params.sha) })
-  }))
-  router.post('/deploy/trigger', asyncRoute(async (req, res) => {
-    res.json({ data: await triggerDeploymentHook(req) })
   }))
   return router
 }

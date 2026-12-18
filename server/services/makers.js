@@ -1,14 +1,14 @@
 import crypto from 'node:crypto'
-import { env } from '../env.js'
 
 let cachedClient = null
 let cachedSignature = ''
 
 function clientOptions(config = {}) {
-  const stored = config?.stored === true
-  const token = String((stored ? config.makersApiToken : (config.makersApiToken || config.token || env('MAKERS_API_TOKEN'))) || '')
-  const region = String((stored ? config.makersApiRegion : (config.makersApiRegion || config.region || env('MAKERS_API_REGION'))) || '')
-  return { token, region }
+  // Makers API 的 Token 与区域只来自系统设置（Webhook 配置），不读取环境变量。
+  return {
+    token: String(config?.makersApiToken || ''),
+    region: String(config?.makersApiRegion || ''),
+  }
 }
 
 export function makersApiConfigured(config = {}) {

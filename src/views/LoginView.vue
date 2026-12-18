@@ -1,10 +1,21 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { FileText, ShieldCheck, Cloud, Database, Eye, EyeOff, LoaderCircle, LockKeyhole, Github } from 'lucide-vue-next'
+import {
+  Cloudy,
+  DataAnalysis,
+  Document,
+  Files,
+  Key,
+  Link,
+  Loading,
+  Lock,
+  Refresh,
+  User,
+} from '@element-plus/icons-vue'
 import { api } from '@/api/client'
-import { useAuthStore } from '@/stores/auth'
-import { useUiStore } from '@/stores/ui'
+import { useAuthStore } from '@/store/modules/cmsAuth'
+import { useUiStore } from '@/store/modules/cmsUi'
 
 const router = useRouter()
 const route = useRoute()
@@ -15,8 +26,6 @@ const status = ref<any>(null)
 const loading = ref(true)
 const busy = ref(false)
 const formError = ref('')
-const showPassword = ref(false)
-const showConfirm = ref(false)
 const form = reactive({
   username: '',
   password: '',
@@ -115,190 +124,218 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="login-page">
-    <div class="login-shell">
-      <div class="login-art">
-        <div class="art-top">
-          <div class="art-brand">
-            <div class="art-logo"><FileText :size="23" /></div>
-            <div>
-              <div class="art-name">{{ auth.site.name }}</div>
-              <div class="art-sub">Valaxy · GitHub · EdgeOne</div>
-            </div>
+  <div class="auth-page">
+    <div class="auth-shell">
+      <aside class="auth-hero">
+        <div class="auth-hero__top">
+          <div class="auth-brand">
+            <span class="auth-brand__logo"><el-icon><Document /></el-icon></span>
+            <span>
+              <span class="auth-brand__name">{{ auth.site.name }}</span>
+              <span class="auth-brand__sub">Valaxy · GitHub · EdgeOne</span>
+            </span>
           </div>
-          <span v-if="status?.demo" class="art-demo">DEMO</span>
+          <el-tag v-if="status?.demo" class="auth-demo" effect="plain" round size="small">DEMO</el-tag>
         </div>
-        <div class="art-copy">
-          <h2>写文章，改配置，管图片，<br />一次发布。</h2>
+
+        <div class="auth-hero__copy">
+          <h1>写文章，改配置，管图片，<br />一次发布。</h1>
           <p>后台只做内容编排；GitHub 是唯一事实来源，EdgeOne Makers 负责构建，Webhook 回传真实部署结果。</p>
         </div>
-        <div class="art-points">
-          <div class="art-point"><ShieldCheck :size="16" /><span>HttpOnly Cookie · CSRF · scrypt</span></div>
-          <div class="art-point"><Database :size="16" /><span>草稿集 · 乐观锁 · 原子多文件提交</span></div>
-          <div class="art-point"><Cloud :size="16" /><span>图片直传 COS，不经过云函数</span></div>
-        </div>
-        <div class="art-grid" />
-      </div>
 
-      <div class="login-box">
-        <div v-if="loading" class="loading-block">
-          <LoaderCircle :size="18" class="spin" /> 正在检查后台状态…
+        <ul class="auth-points">
+          <li><el-icon><Lock /></el-icon><span>HttpOnly Cookie · CSRF · scrypt</span></li>
+          <li><el-icon><Files /></el-icon><span>草稿集 · 乐观锁 · 原子多文件提交</span></li>
+          <li><el-icon><Cloudy /></el-icon><span>图片直传 COS，不经过云函数</span></li>
+        </ul>
+      </aside>
+
+      <main class="auth-panel">
+        <div v-if="loading" class="auth-loading">
+          <el-icon :size="20"><Loading /></el-icon>
+          <span>正在检查后台状态…</span>
         </div>
 
         <template v-else>
-          <div v-if="status && !status.dbReady" class="setup-blocked">
-            <div class="login-kicker"><Database :size="14" /> 初始化未完成</div>
-            <h2>数据库尚未准备就绪</h2>
-            <p class="login-desc">{{ status.error || '无法连接数据存储。' }}</p>
-            <div class="login-hint">
-              <b>需要做什么</b>
-              <p>请在 EdgeOne Makers 中申请 PostgreSQL，完成项目绑定后重新部署，并在数据库执行仓库内的 <span class="mono">db/migrations</span> 迁移脚本。</p>
+          <section v-if="status && !status.dbReady" class="auth-blocked">
+            <div class="auth-kicker">
+              <el-icon><DataAnalysis /></el-icon>
+              初始化未完成
             </div>
-            <button class="btn gho" type="button" style="width: 100%; justify-content: center" @click="reloadPage">重新检查</button>
-          </div>
+            <h2>数据库尚未准备就绪</h2>
+            <p class="auth-desc">{{ status.error || '无法连接数据存储。' }}</p>
+            <el-alert type="warning" :closable="false" show-icon title="需要做什么" class="auth-hint">
+              <p class="auth-hint__text">
+                请在 EdgeOne Makers 中申请 PostgreSQL，完成项目绑定后重新部署，并在数据库执行仓库内的
+                <span class="cms-mono">db/migrations</span> 迁移脚本。
+              </p>
+            </el-alert>
+            <el-button class="auth-blocked__btn" :icon="Refresh" @click="reloadPage">重新检查</el-button>
+          </section>
 
           <template v-else>
-            <div class="login-kicker">
-              <LockKeyhole :size="14" />
+            <div class="auth-kicker">
+              <el-icon><Lock /></el-icon>
               {{ mode === 'setup' ? '首次启动' : '单用户后台' }}
             </div>
             <h2>{{ mode === 'setup' ? '创建管理员账号' : '登录后台' }}</h2>
-            <p class="login-desc">
-              {{ mode === 'setup'
-                ? '没有默认账号和默认口令。请现在创建唯一的后台管理员。'
-                : '登录后继续管理你的内容仓库。' }}
+            <p class="auth-desc">
+              {{
+                mode === 'setup'
+                  ? '没有默认账号和默认口令。请现在创建唯一的后台管理员。'
+                  : '登录后继续管理你的内容仓库。'
+              }}
             </p>
 
-            <div v-if="mode === 'setup' && status?.demo" class="demo-note">
-              <b>当前是演示模式</b>
-              <span>数据存于服务进程内存，重启即清空；创建账号后使用内存中的示例仓库。</span>
-            </div>
+            <el-alert
+              v-if="mode === 'setup' && status?.demo"
+              type="info"
+              :closable="false"
+              show-icon
+              title="当前是演示模式"
+              class="auth-note"
+            >
+              数据存于服务进程内存，重启即清空；创建账号后使用内存中的示例仓库。
+            </el-alert>
 
-            <form class="login-form" @submit.prevent="submit">
-              <div class="field">
-                <label for="login-username">登录名</label>
-                <input
+            <el-form class="auth-form" :model="form" label-position="top" :disabled="busy" @submit.prevent="submit">
+              <el-form-item label="登录名" prop="username">
+                <el-input
                   id="login-username"
                   v-model="form.username"
-                  class="inp"
+                  :prefix-icon="User"
                   autocomplete="username"
                   placeholder="3–32 位字母、数字或 . _ -"
                   :disabled="busy"
                 />
-              </div>
-              <div class="field">
-                <label for="login-password">密码</label>
-                <div class="password-wrap">
-                  <input
-                    id="login-password"
-                    v-model="form.password"
-                    class="inp"
-                    :type="showPassword ? 'text' : 'password'"
-                    :autocomplete="mode === 'setup' ? 'new-password' : 'current-password'"
-                    :placeholder="mode === 'setup' ? '至少 12 位，含大小写与数字' : '请输入密码'"
-                    :disabled="busy"
-                  />
-                  <button class="icon-btn pw-toggle" type="button" tabindex="-1" @click="showPassword = !showPassword">
-                    <EyeOff v-if="showPassword" :size="16" /><Eye v-else :size="16" />
-                  </button>
-                </div>
-              </div>
+              </el-form-item>
 
-              <div v-if="mode === 'setup'" class="field">
-                <label for="login-confirm">确认密码</label>
-                <div class="password-wrap">
-                  <input
+              <el-form-item label="密码" prop="password">
+                <el-input
+                  id="login-password"
+                  v-model="form.password"
+                  type="password"
+                  show-password
+                  :prefix-icon="Lock"
+                  :autocomplete="mode === 'setup' ? 'new-password' : 'current-password'"
+                  :placeholder="mode === 'setup' ? '至少 12 位，含大小写与数字' : '请输入密码'"
+                  :disabled="busy"
+                />
+              </el-form-item>
+
+              <template v-if="mode === 'setup'">
+                <el-form-item label="确认密码" prop="confirmPassword">
+                  <el-input
                     id="login-confirm"
                     v-model="form.confirmPassword"
-                    class="inp"
-                    :type="showConfirm ? 'text' : 'password'"
+                    type="password"
+                    show-password
+                    :prefix-icon="Lock"
                     autocomplete="new-password"
                     placeholder="再次输入密码"
                     :disabled="busy"
                   />
-                  <button class="icon-btn pw-toggle" type="button" tabindex="-1" @click="showConfirm = !showConfirm">
-                    <EyeOff v-if="showConfirm" :size="16" /><Eye v-else :size="16" />
-                  </button>
-                </div>
-              </div>
+                </el-form-item>
 
-              <div v-if="mode === 'setup' && status?.setupTokenRequired" class="field">
-                <label for="login-token">初始化口令 <span class="req">*</span></label>
-                <input
-                  id="login-token"
-                  v-model="form.setupToken"
-                  class="inp mono"
-                  type="password"
-                  autocomplete="off"
-                  placeholder="服务端环境变量 SETUP_TOKEN"
-                  :disabled="busy"
-                />
-                <div class="tip">该值只在服务端环境变量中配置，不会出现在前端产物。</div>
-              </div>
+                <el-form-item v-if="status?.setupTokenRequired" label="初始化口令" prop="setupToken" required>
+                  <el-input
+                    id="login-token"
+                    v-model="form.setupToken"
+                    type="password"
+                    show-password
+                    :prefix-icon="Key"
+                    autocomplete="off"
+                    placeholder="服务端环境变量 SETUP_TOKEN"
+                    :disabled="busy"
+                  />
+                  <div class="auth-tip">该值只在服务端环境变量中配置，不会出现在前端产物。</div>
+                </el-form-item>
+              </template>
 
-              <label v-if="mode === 'login'" class="remember-row">
-                <input v-model="form.remember" type="checkbox" />
-                记住登录状态（HttpOnly Cookie，30 天）
-              </label>
+              <el-form-item v-if="mode === 'login'" class="auth-remember">
+                <el-checkbox v-model="form.remember" :disabled="busy">记住登录状态（HttpOnly Cookie，30 天）</el-checkbox>
+              </el-form-item>
 
-              <div v-if="formError" class="form-error">{{ formError }}</div>
+              <el-alert v-if="formError" type="error" :closable="false" show-icon :title="formError" class="auth-error" />
 
-              <button class="btn pri login-submit" type="submit" :disabled="busy">
-                <LoaderCircle v-if="busy" :size="16" class="spin" />
+              <el-button
+                class="auth-submit"
+                type="primary"
+                native-type="submit"
+                size="large"
+                :loading="busy"
+                :disabled="busy"
+              >
                 {{ busy ? '请稍候…' : mode === 'setup' ? '创建管理员并进入' : '登录' }}
-              </button>
-            </form>
+              </el-button>
+            </el-form>
 
-            <div class="login-foot">
+            <el-divider class="auth-divider" />
+            <div class="auth-foot">
               <span>口令以 scrypt 哈希存储</span>
               <span>·</span>
               <span>Cookie 仅用于本后台</span>
             </div>
-            <a class="repo-link" href="https://github.com" target="_blank" rel="noreferrer">
-              <Github :size="13" /> 管理的是 GitHub 内容仓库，不是博客前台
-            </a>
+            <el-link
+              class="auth-repo"
+              href="https://github.com"
+              target="_blank"
+              rel="noreferrer"
+              :underline="false"
+            >
+              <el-icon class="auth-repo__icon"><Link /></el-icon>
+              管理的是 GitHub 内容仓库，不是博客前台
+            </el-link>
           </template>
         </template>
-      </div>
+      </main>
     </div>
   </div>
 </template>
 
 <style scoped>
-.login-page {
+.auth-page {
   min-height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 32px 20px;
+  box-sizing: border-box;
   background:
-    radial-gradient(circle at 15% 20%, rgba(65, 95, 255, 0.18), transparent 34%),
-    radial-gradient(circle at 85% 85%, rgba(123, 140, 255, 0.18), transparent 36%),
-    #dfe3ea;
+    radial-gradient(circle at 15% 20%, color-mix(in srgb, var(--el-color-primary) 16%, transparent), transparent 36%),
+    radial-gradient(circle at 85% 85%, color-mix(in srgb, var(--el-color-primary) 12%, transparent), transparent 38%),
+    var(--el-fill-color-lighter);
 }
 
-.login-shell {
-  width: min(1040px, 100%);
+.auth-shell {
+  width: min(1060px, 100%);
   min-height: 600px;
   display: grid;
   grid-template-columns: 1.08fr 0.92fr;
-  background: #fff;
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-lighter);
   border-radius: 18px;
   overflow: hidden;
-  box-shadow: 0 30px 80px rgba(24, 36, 84, 0.18);
+  box-shadow: 0 24px 70px rgba(24, 36, 84, 0.16);
 }
 
-.login-art {
+.auth-hero {
   position: relative;
   padding: 34px 36px;
-  background: linear-gradient(150deg, #3248e5 0%, #5167ff 46%, #8c9bff 100%);
-  color: #fff;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  color: #fff;
+  background: linear-gradient(
+    150deg,
+    var(--el-color-primary) 0%,
+    color-mix(in srgb, var(--el-color-primary) 70%, #fff) 55%,
+    color-mix(in srgb, var(--el-color-primary) 42%, #fff) 100%
+  );
 }
 
-.art-grid {
+.auth-hero::before {
+  content: '';
   position: absolute;
   inset: 0;
   background-image:
@@ -309,63 +346,67 @@ onMounted(async () => {
   pointer-events: none;
 }
 
-.art-top,
-.art-copy,
-.art-points {
+.auth-hero > * {
   position: relative;
   z-index: 1;
 }
 
-.art-top {
+.auth-hero__top {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
 
-.art-brand {
+.auth-brand {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
 }
 
-.art-logo {
+.auth-brand__logo {
   width: 40px;
   height: 40px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.16);
-  display: flex;
+  flex-shrink: 0;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.16);
+  font-size: 22px;
 }
 
-.art-name {
+.auth-brand__name {
+  display: block;
   font-size: 15px;
+  line-height: 1.4;
   font-weight: 600;
 }
 
-.art-sub {
+.auth-brand__sub {
+  display: block;
+  margin-top: 2px;
   font-size: 11px;
   opacity: 0.76;
-  margin-top: 2px;
 }
 
-.art-demo {
-  font-size: 10px;
+.auth-demo {
+  flex-shrink: 0;
+  --el-tag-bg-color: rgba(255, 255, 255, 0.13);
+  --el-tag-border-color: rgba(255, 255, 255, 0.35);
+  --el-tag-text-color: #ffffff;
   font-weight: 700;
   letter-spacing: 0.6px;
-  padding: 4px 9px;
-  border-radius: 20px;
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  background: rgba(255, 255, 255, 0.13);
 }
 
-.art-copy {
+.auth-hero__copy {
   margin-top: 64px;
 }
 
-.art-copy h2 {
+.auth-hero__copy h1 {
+  margin: 0;
   color: #fff;
   font-size: 30px;
   line-height: 1.4;
@@ -373,193 +414,221 @@ onMounted(async () => {
   letter-spacing: -0.3px;
 }
 
-.art-copy p {
+.auth-hero__copy p {
   max-width: 390px;
-  margin-top: 14px;
+  margin: 14px 0 0;
   font-size: 13px;
   line-height: 1.85;
   opacity: 0.82;
 }
 
-.art-points {
-  margin-top: auto;
-  padding-top: 36px;
+.auth-points {
+  list-style: none;
+  margin: auto 0 0;
+  padding: 36px 0 0;
   display: flex;
   flex-direction: column;
   gap: 11px;
   font-size: 12px;
 }
 
-.art-point {
+.auth-points li {
   display: flex;
   align-items: center;
   gap: 8px;
   opacity: 0.9;
 }
 
-.login-box {
+.auth-panel {
   padding: 48px 48px 34px;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  background: #fff;
+  min-width: 0;
+  background: var(--el-bg-color);
 }
 
-.login-kicker {
+.auth-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 40px 0;
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+}
+
+.auth-loading .el-icon {
+  animation: auth-spin 0.9s linear infinite;
+}
+
+.auth-kicker {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
-  color: var(--theme);
+  margin-bottom: 8px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.4px;
-  margin-bottom: 10px;
+  color: var(--el-color-primary);
 }
 
-.login-box h2 {
+.auth-panel h2 {
+  margin: 0;
   font-size: 24px;
-  font-weight: 650;
+  line-height: 1.4;
+  font-weight: 600;
   letter-spacing: -0.3px;
+  color: var(--el-text-color-primary);
 }
 
-.login-desc {
+.auth-desc {
+  margin: 8px 0 0;
   font-size: 13px;
-  color: var(--text3);
-  margin-top: 8px;
   line-height: 1.7;
+  color: var(--el-text-color-secondary);
 }
 
-.demo-note {
+.auth-note {
   margin-top: 16px;
-  padding: 10px 12px;
-  border-radius: 9px;
-  background: var(--theme-light);
-  border: 1px solid #d9deff;
-  font-size: 11.5px;
-  color: #3145b8;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+}
+
+.auth-note :deep(.el-alert__description) {
+  font-size: 12px;
   line-height: 1.6;
 }
 
-.login-form {
-  margin-top: 24px;
+.auth-form {
+  margin-top: 20px;
 }
 
-.password-wrap {
-  position: relative;
+.auth-form :deep(.el-form-item) {
+  margin-bottom: 16px;
 }
 
-.password-wrap .inp {
-  padding-right: 40px;
-}
-
-.pw-toggle {
-  position: absolute;
-  right: 4px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 28px;
-  height: 28px;
-}
-
-.remember-row {
-  display: flex;
-  align-items: center;
-  gap: 7px;
+.auth-form :deep(.el-form-item__label) {
+  margin-bottom: 2px;
   font-size: 12px;
-  color: var(--text2);
-  margin: 2px 0 16px;
-  cursor: pointer;
+  font-weight: 500;
+  color: var(--el-text-color-regular);
 }
 
-.form-error {
-  padding: 9px 12px;
-  border-radius: 8px;
-  background: var(--error-bg);
-  color: #cb272d;
-  font-size: 12px;
+.auth-tip {
+  width: 100%;
+  margin-top: 4px;
+  font-size: 11.5px;
   line-height: 1.55;
+  color: var(--el-text-color-secondary);
+}
+
+.auth-remember {
+  margin-bottom: 12px !important;
+}
+
+.auth-remember :deep(.el-checkbox) {
+  height: auto;
+  align-items: flex-start;
+  white-space: normal;
+}
+
+.auth-remember :deep(.el-checkbox__input) {
+  margin-top: 2px;
+}
+
+.auth-remember :deep(.el-checkbox__label) {
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: normal;
+  color: var(--el-text-color-regular);
+}
+
+.auth-error {
   margin-bottom: 14px;
 }
 
-.login-submit {
+.auth-error :deep(.el-alert__title) {
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.auth-submit {
   width: 100%;
-  padding: 11px 0;
-  font-size: 13.5px;
 }
 
-.login-foot {
-  margin-top: 22px;
-  display: flex;
-  gap: 7px;
-  align-items: center;
-  justify-content: center;
-  font-size: 11px;
-  color: var(--text3);
-  flex-wrap: wrap;
+.auth-hint {
+  margin: 16px 0;
 }
 
-.repo-link {
-  margin-top: 15px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  font-size: 11px;
-  color: var(--text3);
+.auth-hint__text {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.7;
 }
 
-.repo-link:hover {
-  color: var(--theme);
-}
-
-.setup-blocked {
+.auth-blocked {
   max-width: 380px;
 }
 
-.login-hint {
-  background: var(--bg);
-  border-radius: 9px;
-  padding: 13px 14px;
-  margin: 18px 0;
-  font-size: 12px;
-  line-height: 1.75;
-  color: var(--text2);
+.auth-blocked__btn {
+  width: 100%;
+  margin-top: 16px;
 }
 
-.login-hint b {
-  color: var(--text);
+.auth-divider {
+  margin: 20px 0 12px;
 }
 
-.spin {
-  animation: spin 0.8s linear infinite;
+.auth-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+}
+
+.auth-repo {
+  align-self: center;
+  margin-top: 14px;
+  font-size: 11px;
+  --el-link-text-color: var(--el-text-color-secondary);
+  --el-link-hover-text-color: var(--el-color-primary);
+}
+
+.auth-repo__icon {
+  margin-right: 4px;
+}
+
+@keyframes auth-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @media (max-width: 860px) {
-  .login-shell {
-    grid-template-columns: 1fr;
+  .auth-shell {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .login-art {
+  .auth-hero {
     min-height: 230px;
     padding: 24px;
   }
 
-  .art-copy {
+  .auth-hero__copy {
     margin-top: 26px;
   }
 
-  .art-copy h2 {
+  .auth-hero__copy h1 {
     font-size: 23px;
   }
 
-  .art-points {
+  .auth-points {
     display: none;
   }
 
-  .login-box {
+  .auth-panel {
     padding: 30px 24px;
   }
 }

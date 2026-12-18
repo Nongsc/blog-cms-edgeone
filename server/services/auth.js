@@ -89,7 +89,7 @@ export async function setupStatus(store) {
       const setting = await store.getSetting('onboarding')
       onboardingCompleted = Boolean(setting?.value?.completed)
       const repo = await store.getSetting('repository')
-      repoConfigured = Boolean(repo?.value?.repo || (env('GITHUB_REPO') && env('GITHUB_TOKEN')))
+      repoConfigured = Boolean(repo?.value?.repo)
     } catch {
       // 首次部署尚未执行迁移时，这些表可能还不存在。
     }

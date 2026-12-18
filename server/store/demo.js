@@ -268,12 +268,6 @@ export class DemoStore {
     return { duplicate: false, eventId, applied: true, status, commitSha: sha }
   }
 
-  async markReverted(sha) {
-    const row = this.pushLogs.find((item) => item.commit_sha === sha)
-    if (row) row.reverted = true
-    return clone(row || null)
-  }
-
   async getWebhookEvent(eventId) {
     return clone(this.webhookEvents.get(eventId) || null)
   }

@@ -4,9 +4,11 @@ import {
   getRepositoryView,
   getSiteView,
   getStorageView,
+  getWebhookSettingsView,
   saveRepositorySettings,
   saveSiteSettings,
   saveStorageSettings,
+  saveWebhookSettingsFromSettings,
   testStorageConnection,
 } from '../services/settings.js'
 
@@ -32,6 +34,13 @@ export function createSettingsRouter() {
   }))
   router.post('/settings/storage/test', asyncRoute(async (req, res) => {
     res.json({ data: await testStorageConnection(req) })
+  }))
+  // Webhook（Makers API Token / 项目 ID / 区域 / 验签密钥）只在系统设置中配置。
+  router.get('/settings/webhook', asyncRoute(async (req, res) => {
+    res.json({ data: await getWebhookSettingsView(req) })
+  }))
+  router.put('/settings/webhook', asyncRoute(async (req, res) => {
+    res.json({ data: await saveWebhookSettingsFromSettings(req, req.body || {}) })
   }))
   return router
 }

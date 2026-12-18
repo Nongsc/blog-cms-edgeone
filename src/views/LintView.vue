@@ -1,19 +1,18 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import {
-  ShieldCheck,
-  RefreshCw,
-  TriangleAlert,
   CircleCheck,
-  Info,
-  LoaderCircle,
-  ListFilter,
-  Wand2,
-} from 'lucide-vue-next'
+  Filter,
+  InfoFilled,
+  MagicStick,
+  Refresh,
+  Warning,
+} from '@element-plus/icons-vue'
+import type { TableColumns } from '@pureadmin/table'
 import { api, relativeTime } from '@/api/client'
-import { useUiStore } from '@/stores/ui'
-import { useWorkspaceStore } from '@/stores/workspace'
+import { useUiStore } from '@/store/modules/cmsUi'
+import { useWorkspaceStore } from '@/store/modules/cmsWorkspace'
 
 const router = useRouter()
 const ui = useUiStore()
@@ -36,16 +35,41 @@ const detailIssues = computed(() => {
 })
 const fixableCount = computed(() => rules.value.filter((rule) => rule.fixable && rule.hits > 0).reduce((sum, rule) => sum + rule.hits, 0))
 
-function levelClass(level: string) {
-  return level === 'error' ? 'r' : level === 'warn' ? 'o' : level === 'info' ? 'b' : 'n'
+const ruleColumns: TableColumns[] = [
+  { label: '规则', slot: 'id', width: 76 },
+  { label: '检查项', slot: 'title', minWidth: 180 },
+  { label: '级别', slot: 'level', width: 84 },
+  { label: '命中', slot: 'hits', width: 68 },
+  { label: '可自动修复', slot: 'fixable', width: 110 },
+  { label: '示例位置 / 说明', slot: 'example', minWidth: 200 },
+  { label: '操作', slot: 'operation', width: 100 },
+]
+
+function levelTagType(level: string): 'danger' | 'warning' | 'primary' | 'info' {
+  return level === 'error' ? 'danger' : level === 'warn' ? 'warning' : level === 'info' ? 'primary' : 'info'
 }
 
 function levelLabel(level: string) {
   return level === 'error' ? 'error' : level === 'warn' ? 'warn' : level === 'info' ? 'info' : level
 }
 
-function ruleLevel(rule: any) {
-  return selectedRule.value === rule.id ? 'r' : ''
+function ruleActionLabel(rule: any) {
+  if (rule.id === 'L-02' && rule.hits) return '修复'
+  if (rule.id === 'L-06' && rule.hits) return '补录'
+  if (rule.id === 'L-11' && rule.hits) return '去配置'
+  return rule.hits ? '查看' : '—'
+}
+
+function ruleRowClassName({ row }: { row: any }) {
+  const classes: string[] = []
+  if (row.hits > 0) classes.push('rule-row--clickable')
+  if (row.id === selectedRule.value) classes.push('rule-row--selected')
+  if (row.level === 'error' && row.hits > 0) classes.push('rule-row--error')
+  return classes.join(' ')
+}
+
+function onRuleRowClick(row: any) {
+  if (row.hits) selectRule(row)
 }
 
 async function load() {
@@ -147,220 +171,224 @@ onMounted(load)
 </script>
 
 <template>
-  <div>
-    <div class="page-head">
-      <div>
-        <h1>质检报告</h1>
-        <p>提交前门禁。error 级阻断受影响文件的提交，warn 仅提示；可自动修复项一键处理，部分检查覆盖当前草稿集。</p>
-        <div class="page-spec">L-01 ~ L-11 + FM · {{ result ? `${result.scope?.posts || 0} 篇 · ${result.scope?.media || 0} 张图片` : '正在扫描' }}</div>
+  <div class="cms-page">
+    <div class="cms-page-head">
+      <div class="cms-page-head__main">
+        <h2 class="cms-page-title">质检报告</h2>
+        <p class="cms-page-desc">提交前门禁。error 级阻断受影响文件的提交，warn 仅提示；可自动修复项一键处理，部分检查覆盖当前草稿集。</p>
+        <p class="cms-muted cms-small" style="margin: 6px 0 0">L-01 ~ L-11 + FM · {{ result ? `${result.scope?.posts || 0} 篇 · ${result.scope?.media || 0} 张图片` : '正在扫描' }}</p>
       </div>
-      <div class="page-actions">
-        <label class="deep-scan" title="图片 URL 可达性需要逐张 HEAD，较慢">
-          <input v-model="checkUrls" type="checkbox" :disabled="loading" @change="onDeepScanChange" />
-          深度扫描图片 URL
-        </label>
-        <button class="btn gho" type="button" :disabled="loading" @click="rescan">
-          <RefreshCw :size="15" :class="{ spinning: loading }" /> 重新扫描
-        </button>
-        <button class="btn pri" type="button" :disabled="fixing || loading" @click="fixDescriptions">
-          <LoaderCircle v-if="fixing" :size="15" class="spin" /><Wand2 v-else :size="15" /> 一键修复摘要
-          <span v-if="fixableCount" class="btn-badge">{{ fixableCount }}</span>
-        </button>
+      <div class="cms-page-actions">
+        <el-tooltip content="图片 URL 可达性需要逐张 HEAD，较慢" placement="top">
+          <el-checkbox v-model="checkUrls" :disabled="loading" @change="onDeepScanChange">深度扫描图片 URL</el-checkbox>
+        </el-tooltip>
+        <el-button :icon="Refresh" :loading="loading" :disabled="loading" @click="rescan">重新扫描</el-button>
+        <el-button type="primary" :icon="MagicStick" :loading="fixing" :disabled="fixing || loading" @click="fixDescriptions">
+          一键修复摘要{{ fixableCount ? `（${fixableCount}）` : '' }}
+        </el-button>
       </div>
     </div>
 
-    <div v-if="error" class="alert r">
-      <TriangleAlert :size="18" class="ico" /> {{ error }}
-      <button class="btn sm gho" type="button" style="margin-left: auto" @click="load">重试</button>
-    </div>
+    <el-alert v-if="error" type="error" :closable="false" show-icon>
+      <template #title>
+        <div class="cms-row">
+          <span class="cms-grow">{{ error }}</span>
+          <el-button size="small" @click="load">重试</el-button>
+        </div>
+      </template>
+    </el-alert>
 
-    <div v-if="loading && !result" class="loading-block"><span class="spinner" /> 正在扫描仓库内容与草稿集…</div>
+    <el-card v-if="loading && !result" shadow="never">
+      <div v-loading="true" element-loading-text="正在扫描仓库内容与草稿集…" class="loading-panel" />
+    </el-card>
 
     <template v-else-if="result">
-      <div v-if="summary.errors" class="alert r">
-        <TriangleAlert :size="18" class="ico" />
-        <div>
-          <b>存在 {{ summary.errors }} 个 error</b>，相关文件提交会被阻断。error 级问题需要修复、补录词表或解决配置诊断后才能提交。
-        </div>
-        <RouterLink to="/changeset" class="btn sm gho" style="margin-left: auto">去草稿集</RouterLink>
-      </div>
-      <div v-else class="alert g">
-        <CircleCheck :size="18" class="ico" />
-        <div><b>没有阻断性 error</b>，可以前往草稿集提交改动。提交时服务端仍会再次校验。</div>
-        <RouterLink to="/changeset" class="btn sm gho" style="margin-left: auto">去提交</RouterLink>
+      <el-alert v-if="summary.errors" type="error" :closable="false" show-icon>
+        <template #title>
+          <div class="cms-row">
+            <span class="cms-grow">
+              <strong>存在 {{ summary.errors }} 个 error</strong>，相关文件提交会被阻断。error 级问题需要修复、补录词表或解决配置诊断后才能提交。
+            </span>
+            <el-button size="small" @click="router.push('/changeset')">去草稿集</el-button>
+          </div>
+        </template>
+      </el-alert>
+      <el-alert v-else type="success" :closable="false" show-icon>
+        <template #title>
+          <div class="cms-row">
+            <span class="cms-grow"><strong>没有阻断性 error</strong>，可以前往草稿集提交改动。提交时服务端仍会再次校验。</span>
+            <el-button size="small" @click="router.push('/changeset')">去提交</el-button>
+          </div>
+        </template>
+      </el-alert>
+
+      <el-alert v-if="!result.taxonomyFound" type="info" :closable="false" show-icon>
+        <template #title>
+          <div class="cms-row">
+            <span class="cms-grow">
+              <strong>未找到 schema/taxonomy.yaml</strong> L-06（词表外标签）在词表文件存在后才生效。你可以在分类与标签页创建词表。
+            </span>
+            <el-button size="small" @click="router.push('/taxonomy')">去创建词表</el-button>
+          </div>
+        </template>
+      </el-alert>
+
+      <div class="cms-grid cms-grid--4">
+        <el-card shadow="never">
+          <div class="cms-stat-value" :style="{ color: summary.errors ? 'var(--el-color-danger)' : 'var(--el-color-success)' }">
+            {{ summary.errors }}
+          </div>
+          <div class="cms-stat-label">error（阻断提交）</div>
+          <div class="cms-stat-note" :style="{ color: summary.errors ? 'var(--el-color-danger)' : 'var(--el-color-success)' }">
+            {{ summary.errors ? '需要处理' : '无阻断项' }}
+          </div>
+        </el-card>
+        <el-card shadow="never">
+          <div class="cms-stat-value" :style="{ color: summary.warnings ? 'var(--el-color-warning)' : undefined }">
+            {{ summary.warnings }}
+          </div>
+          <div class="cms-stat-label">warn（提示）</div>
+        </el-card>
+        <el-card shadow="never">
+          <div class="cms-stat-value" :style="{ color: summary.infos ? 'var(--el-color-primary)' : undefined }">
+            {{ summary.infos }}
+          </div>
+          <div class="cms-stat-label">info</div>
+        </el-card>
+        <el-card shadow="never">
+          <div class="cms-stat-value" style="color: var(--el-color-success)">{{ summary.passed }}</div>
+          <div class="cms-stat-label">没有命中问题的条目</div>
+        </el-card>
       </div>
 
-      <div v-if="!result.taxonomyFound" class="alert b">
-        <Info :size="18" class="ico" />
-        <div><b>未找到 schema/taxonomy.yaml</b> L-06（词表外标签）在词表文件存在后才生效。你可以在分类与标签页创建词表。</div>
-        <RouterLink to="/taxonomy" class="btn sm gho" style="margin-left: auto">去创建词表</RouterLink>
-      </div>
-
-      <div class="grid g4" style="margin-bottom: 16px">
-        <div class="stat" :class="summary.errors ? 'r' : 'g'">
-          <div class="v">{{ summary.errors }}</div>
-          <div class="l">error（阻断提交）</div>
-          <div class="d" :style="{ color: summary.errors ? 'var(--error)' : 'var(--success)' }">{{ summary.errors ? '需要处理' : '无阻断项' }}</div>
-        </div>
-        <div class="stat w">
-          <div class="v">{{ summary.warnings }}</div>
-          <div class="l">warn（提示）</div>
-        </div>
-        <div class="stat">
-          <div class="v">{{ summary.infos }}</div>
-          <div class="l">info</div>
-        </div>
-        <div class="stat g">
-          <div class="v">{{ summary.passed }}</div>
-          <div class="l">没有命中问题的条目</div>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-head">
-          <ShieldCheck :size="18" class="ico" /> 规则命中明细
-          <span class="spacer" />
-          <span class="small muted">最近扫描 {{ relativeTime(result.scannedAt) }}</span>
-        </div>
-        <div class="table-wrap">
-          <table class="rule-table">
-            <thead>
-              <tr>
-                <th style="width: 64px">规则</th>
-                <th>检查项</th>
-                <th style="width: 76px">级别</th>
-                <th style="width: 62px">命中</th>
-                <th style="width: 88px">可自动修复</th>
-                <th>示例位置 / 说明</th>
-                <th style="width: 108px">操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="rule in rules"
-                :key="rule.id"
-                :class="{ selected: selectedRule === rule.id, 'has-hits': rule.hits > 0, 'has-error': rule.level === 'error' && rule.hits > 0 }"
-                @click="rule.hits && selectRule(rule)"
-              >
-                <td class="mono">{{ rule.id }}</td>
-                <td>
-                  <b>{{ rule.title }}</b>
-                </td>
-                <td><span class="tag" :class="levelClass(rule.level)">{{ levelLabel(rule.level) }}</span></td>
-                <td>
-                  <span :class="{ 'hit-count': rule.hits > 0 }">{{ rule.hits }}</span>
-                </td>
-                <td>
-                  <span v-if="rule.fixable" class="tag" :class="rule.id === 'L-02' ? 'g' : 'n'">{{ rule.id === 'L-02' ? '是' : '提示' }}</span>
-                  <span v-else class="tag n">否</span>
-                </td>
-                <td>
-                  <span class="rule-example">{{ rule.example }}</span>
-                </td>
-                <td>
-                  <button class="btn xs" :class="rule.id === 'L-02' && rule.hits ? 'pri' : 'gho'" type="button" @click.stop="ruleAction(rule)">
-                    {{ rule.id === 'L-02' && rule.hits ? '修复' : rule.id === 'L-06' && rule.hits ? '补录' : rule.id === 'L-11' && rule.hits ? '去配置' : rule.hits ? '查看' : '—' }}
-                  </button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <div class="tip mt4">
+      <el-card shadow="never">
+        <template #header>
+          <div class="cms-card-header">
+            <el-icon><CircleCheck /></el-icon>
+            <span>规则命中明细</span>
+            <span class="cms-grow" />
+            <span class="cms-muted cms-small">最近扫描 {{ relativeTime(result.scannedAt) }}</span>
+          </div>
+        </template>
+        <pure-table
+          row-key="id"
+          class="rule-table"
+          :data="rules"
+          :columns="ruleColumns"
+          :row-class-name="ruleRowClassName"
+          @row-click="onRuleRowClick"
+        >
+          <template #id="{ row }">
+            <span class="cms-mono">{{ row.id }}</span>
+          </template>
+          <template #title="{ row }">
+            <span class="rule-title">{{ row.title }}</span>
+          </template>
+          <template #level="{ row }">
+            <el-tag :type="levelTagType(row.level)" size="small" effect="light">{{ levelLabel(row.level) }}</el-tag>
+          </template>
+          <template #hits="{ row }">
+            <span :class="{ 'hit-count': row.hits > 0 }">{{ row.hits }}</span>
+          </template>
+          <template #fixable="{ row }">
+            <el-tag v-if="row.fixable" :type="row.id === 'L-02' ? 'success' : 'info'" size="small" effect="light">
+              {{ row.id === 'L-02' ? '是' : '提示' }}
+            </el-tag>
+            <el-tag v-else type="info" size="small" effect="light">否</el-tag>
+          </template>
+          <template #example="{ row }">
+            <span class="rule-example">{{ row.example }}</span>
+          </template>
+          <template #operation="{ row }">
+            <el-button
+              link
+              size="small"
+              :type="row.id === 'L-02' && row.hits ? 'primary' : 'info'"
+              @click.stop="ruleAction(row)"
+            >
+              {{ ruleActionLabel(row) }}
+            </el-button>
+          </template>
+        </pure-table>
+        <p class="cms-muted cms-small cms-mt">
           当前有 error 时，受影响的改动提交会被阻断；这与「编辑器无报错 ≠ 构建成功」是两道独立防线，后者由部署 Webhook 回传。
-        </div>
-      </div>
+        </p>
+      </el-card>
 
-      <div id="lint-detail" class="card" v-if="detailIssues.length || selectedRule">
-        <div class="card-head">
-          <ListFilter :size="18" class="ico" /> 命中明细
-          <span v-if="selectedRuleMeta" class="tag r">{{ selectedRuleMeta.id }} · {{ selectedRuleMeta.title }}</span>
-          <span class="spacer" />
-          <button v-if="selectedRule" class="btn xs gho" type="button" @click="selectedRule = ''">显示全部</button>
-        </div>
-        <div v-if="!detailIssues.length" class="empty" style="padding: 24px">
-          <CircleCheck :size="30" class="ico" style="color: var(--success)" />
-          <b>该规则没有命中</b>
-        </div>
+      <el-card v-if="detailIssues.length || selectedRule" id="lint-detail" shadow="never">
+        <template #header>
+          <div class="cms-card-header">
+            <el-icon><Filter /></el-icon>
+            <span>命中明细</span>
+            <el-tag v-if="selectedRuleMeta" type="danger" size="small" effect="light">
+              {{ selectedRuleMeta.id }} · {{ selectedRuleMeta.title }}
+            </el-tag>
+            <span class="cms-grow" />
+            <el-button v-if="selectedRule" link type="primary" size="small" @click="selectedRule = ''">显示全部</el-button>
+          </div>
+        </template>
+        <el-empty v-if="!detailIssues.length" description="该规则没有命中" :image-size="64" />
         <div v-else class="issue-list">
           <div v-for="(item, index) in detailIssues" :key="`${item.rule}-${item.path}-${item.line}-${index}`" class="issue-item">
-            <span class="tag" :class="levelClass(item.level)">{{ item.rule }}</span>
+            <el-tag :type="levelTagType(item.level)" size="small" effect="light">{{ item.rule }}</el-tag>
             <div class="issue-main">
               <div class="issue-msg">{{ item.message }}</div>
               <div class="issue-meta">
-                <span v-if="item.path" class="mono">{{ item.path }}</span>
+                <span v-if="item.path" class="cms-mono">{{ item.path }}</span>
                 <span v-if="item.line">:{{ item.line }}</span>
                 <span v-if="item.field">字段 {{ item.field }}</span>
               </div>
             </div>
-            <button v-if="issueLink(item)" class="btn xs gho" type="button" @click="goIssue(item)">定位</button>
+            <el-button v-if="issueLink(item)" link type="primary" size="small" @click="goIssue(item)">定位</el-button>
           </div>
-          <div v-if="issues.filter((item) => !selectedRule || item.rule === selectedRule).length > detailIssues.length" class="small muted" style="padding-top: 8px">
+          <div
+            v-if="issues.filter((item) => !selectedRule || item.rule === selectedRule).length > detailIssues.length"
+            class="cms-small cms-muted"
+            style="padding-top: 8px"
+          >
             仅显示前 {{ detailIssues.length }} 条，共 {{ issues.filter((item) => !selectedRule || item.rule === selectedRule).length }} 条。
           </div>
         </div>
-      </div>
+      </el-card>
     </template>
   </div>
 </template>
 
 <style scoped>
-.deep-scan {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 12px;
-  color: var(--text2);
-  cursor: pointer;
-  user-select: none;
+.loading-panel {
+  min-height: 180px;
 }
 
-.btn-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.24);
-  font-size: 10px;
+.rule-title {
   font-weight: 600;
-}
-
-.rule-table tbody tr {
-  cursor: default;
-}
-
-.rule-table tbody tr.has-hits {
-  cursor: pointer;
-}
-
-.rule-table tbody tr.selected td {
-  background: var(--theme-light) !important;
-}
-
-.rule-table tbody tr.has-error td:first-child {
-  border-left: 3px solid var(--error);
-}
-
-.rule-table tbody tr.has-hits:hover td {
-  background: #fafbff;
+  color: var(--el-text-color-primary);
 }
 
 .hit-count {
-  color: var(--error);
+  color: var(--el-color-danger);
   font-weight: 600;
 }
 
 .rule-example {
-  color: var(--text2);
-  font-size: 11.5px;
+  color: var(--el-text-color-regular);
+  font-size: 12px;
   line-height: 1.5;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+.rule-table :deep(.rule-row--clickable) {
+  cursor: pointer;
+}
+
+.rule-table :deep(.rule-row--selected > td.el-table__cell) {
+  background: var(--el-color-primary-light-9) !important;
+}
+
+.rule-table :deep(.rule-row--error > td.el-table__cell:first-child) {
+  box-shadow: inset 3px 0 0 var(--el-color-danger);
 }
 
 .issue-list {
@@ -373,7 +401,7 @@ onMounted(load)
   align-items: flex-start;
   gap: 8px;
   padding: 9px 0;
-  border-bottom: 1px dashed var(--border-soft);
+  border-bottom: 1px dashed var(--el-border-color-lighter);
 }
 
 .issue-item:last-child {
@@ -386,8 +414,8 @@ onMounted(load)
 }
 
 .issue-msg {
-  font-size: 12px;
-  color: var(--text);
+  font-size: 13px;
+  color: var(--el-text-color-primary);
   line-height: 1.55;
   word-break: break-word;
 }
@@ -396,16 +424,8 @@ onMounted(load)
   display: flex;
   gap: 5px;
   flex-wrap: wrap;
-  font-size: 10.5px;
-  color: var(--text3);
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
   margin-top: 2px;
-}
-
-.spin {
-  animation: spin 0.8s linear infinite;
-}
-
-.spinning {
-  animation: spin 0.8s linear infinite;
 }
 </style>

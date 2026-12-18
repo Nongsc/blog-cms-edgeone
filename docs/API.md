@@ -44,8 +44,10 @@
 按以下顺序检查：
 
 1. `X-Makers-Signature` / `X-Webhook-Signature` / `X-Hub-Signature-256` / `X-Signature`：HMAC-SHA256。若同时带 `X-Makers-Timestamp` / `X-Webhook-Timestamp` / `X-Timestamp`，允许 `timestamp.body` 或 `body`，并要求时间戳在 ±5 分钟内。
-2. `Authorization: Bearer <WEBHOOK_SECRET>`（Makers 控制台配置的“密钥令牌”）。
-3. `?token=<sha256(WEBHOOK_SECRET) 前 32 位>` 或 `?token=<WEBHOOK_SECRET>`。
+2. `Authorization: Bearer <验签密钥令牌>`（与 Makers 控制台的“密钥令牌”一致）。
+3. `?token=<sha256(验签密钥) 前 32 位>` 或 `?token=<验签密钥>`。
+
+验签密钥、Makers API Token、博客项目 ID、API 区域只在「系统设置 → Webhook」中配置（`system_config.key = 'webhook'`，密钥加密存 PG），**不读取任何环境变量**。系统内的 Webhook 是只读的：只有状态查询（`GET /deploy/info`）与回调接收（`POST /webhook/makers`）；订阅、密钥令牌、事件投递与平台侧重试由 EdgeOne Makers 控制台管理，不提供配置/自检/手动同步接口。
 
 响应会返回 `received`、`accepted`、`ignored`、`duplicate`、`eventId`、`eventType`、`commitSha`、`status`、`applied`、`auth`、`deploymentId`、`commitResolution` 等字段。平台重试同一 eventId 时返回 `duplicate: true`。
 
@@ -86,6 +88,23 @@ Content-Type: application/json
 
 文章相关请求的 `path` 必须落在白名单内；路径穿越与任意文件读写会返回 403。
 
+## 主题与插件
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/extensions` | 读取 `package.json` 中已安装的 `valaxy-theme-*` / `valaxy-addon-*`、`valaxy.config.ts` 中当前 `theme` 与 `addons`、草稿文件等状态 |
+| POST | `/extensions/install` | Body：`kind`（`theme` / `addon`）、`name`（包名；主题可只填短名如 `yun`）、可选 `version`、`activate`（默认 true）。未填版本时向 npm registry 解析：主题优先匹配已安装 `valaxy` 核心版本，否则取 `dist-tags.latest`；插件取 latest。写入 `package.json` 依赖，并按 `activate` 切换主题 / 加入 `addons` |
+| POST | `/extensions/theme` | Body：`theme`（短名或 `valaxy-theme-*` 包名）。只允许切换到已安装主题，仅改写 `valaxy.config.ts` 的 `theme` 字段 |
+| POST | `/extensions/addons` | Body：`name`（`valaxy-addon-*` 包名）、`enabled`（boolean）。在 `valaxy.config.ts` 的 `addons` 数组中加入 / 移除该插件（字符串简写） |
+| POST | `/extensions/uninstall` | Body：`kind`、`name`。卸载依赖并停用插件；正在使用的主题返回 409 `THEME_IN_USE`，需先切换 |
+
+说明：
+
+- 这些接口只修改 `package.json` 的 `dependencies` / `devDependencies` 中 `valaxy-theme-*` / `valaxy-addon-*` 包的依赖增删与**明确版本号**（如 `1.0.0-rc.16`），其它字段、其它包的改动会在提交校验时以 `PACKAGE_JSON` 规则阻断；普通 `/files` 接口仍不可读写 `package.json`。
+- 生成 / 卸载依赖时，系统会自动确保仓库 `.npmrc` 里有 `frozen-lockfile=false`（原有其它行保持不变；提交校验以 `NPMRC` 规则只允许改这一项）。这样**内容仓库在 GitHub 上、由外部平台构建**时，平台 CI 的 `pnpm install` 会按 package.json 重新解析并安装新增依赖——不需要本地仓库或手动执行 `pnpm install`。若平台在构建命令里显式强制了 `--frozen-lockfile`，需要去掉该参数（安装命令用 `pnpm install`）。`GET /extensions` 的 `nonFrozenInstall` 表示该设置是否已生效。
+- 生成的改动全部先进入草稿集（`POST /changeset/commit` 提交推送后生效）。构建平台的 `pnpm install` 会安装新包并读取新的 `theme` / `addons`。
+- 插件是第三方 npm 包，会被构建安装并执行，请只安装可信包。`addons` 支持字符串简写；需要传选项时在「站点配置源码」里改成 `addonXxx({...})` 或 `['valaxy-addon-x', {...}]`，分析器同样能识别并停用。
+
 ## 草稿集
 
 | 方法 | 路径 | 说明 |
@@ -106,14 +125,11 @@ Content-Type: application/json
 | GET | `/projection/state` | 投影索引状态、head/indexed cursor、文章数量 |
 | POST | `/projection/rebuild` | 全量重建投影与媒体引用统计（需登录） |
 | GET | `/push-log` | 提交/部署历史 |
-| GET | `/deploy/info` | Webhook 端点信息与 Makers API 反查是否配置 |
+| GET | `/deploy/info` | 只读：Webhook 端点、事件、各配置项是否已配置（不含密钥明文） |
 | GET | `/deploy/summary` | 仪表盘部署摘要 |
 | GET | `/deploy/:sha` | 单条提交/部署详情 |
-| PUT | `/deploy/webhook/config` | 保存页面管理的 Webhook 密钥、Makers API Token、项目 ID 与区域（密钥加密存 PG，不回显） |
-| POST | `/deploy/sync` | 主动从 Makers API 校准近期 queued/building/unknown 部署记录状态 |
-| POST | `/deploy/webhook/selftest` | 只读自检：校验事件映射与 Makers API 连通性，不修改真实部署记录 |
-| POST | `/deploy/:sha/revert` | 生成 revert commit；要求原提交处于 `failed` 且之后的提交未修改同一文件 |
-| POST | `/deploy/trigger` | 通过后台加密保存的部署钩子 URL 主动触发部署 |
+
+> **博客部署由 EdgeOne Makers 控制，系统内只读。** 已移除：`PUT /deploy/webhook/config`、`POST /deploy/webhook/selftest`、`POST /deploy/sync`（Webhook 配置入口在「系统设置」），以及 `POST /deploy/:sha/revert`、`POST /deploy/trigger`（本系统不提供任何回滚或主动触发部署操作；需要查看日志/处理时跳转 Makers 控制台）。读取部署记录时服务端会自动向 Makers API 校准近期未终态记录（无需也不允许手动触发）。
 | GET | `/lint?checkUrls=false` | 运行 L-01..L-11；`checkUrls=true` 时包含外部 URL HEAD 检查 |
 | GET | `/lint/summary` | 质检摘要 |
 | POST | `/lint/fix` | L-02 摘要修复；改动进入草稿集 |
@@ -139,14 +155,16 @@ Content-Type: application/json
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/settings/repository` | 仓库绑定信息；Token 仅返回 `hasToken`，不返回明文 |
-| PUT | `/settings/repository` | Body：`repo`、`branch`、`framework`、可选 `token`、`deployHookUrl`；换仓库/分支时可能要求 `confirm=true` 并重建投影 |
+| PUT | `/settings/repository` | Body：`repo`、`branch`、`framework`、可选 `token`；换仓库/分支时可能要求 `confirm=true` 并重建投影 |
 | GET | `/settings/site` | 后台站点信息 |
 | PUT | `/settings/site` | Body：`name`、`themeColor`、`layout`、`logo`、`favicon`；不写入仓库 |
 | GET | `/settings/storage` | COS 配置视图；SecretKey 只返回 `hasSecretKey` |
 | PUT | `/settings/storage` | 保存 9 项存储字段；SecretKey 留空表示保持已有值 |
 | POST | `/settings/storage/test` | 三步测试：HeadBucket / 探针上传 / 自定义域名回读；返回分步结果 |
+| GET | `/settings/webhook` | Webhook 配置视图 + 只读端点信息（各密钥只返回是否已配置，不回显明文） |
+| PUT | `/settings/webhook` | 保存 Webhook 验签密钥、Makers API Token、博客项目 ID、API 区域（`clearWebhookSecret` / `clearMakersApiToken` 可显式清除；密钥加密存 PG） |
 
-后台站点信息与 COS/仓库绑定属于 B 类系统配置，只存 PG；前台站点内容（`site.config.ts`）才写 Git。二者在 UI 和 API 字段上分离。
+后台站点信息与 COS/仓库/Webhook 都属于 B 类系统配置，只存 PG；前台站点内容（`site.config.ts`）才写 Git。二者在 UI 和 API 字段上分离。GitHub 仓库、COS 与 Webhook 的配置**只**来自系统设置，不再读取 `GITHUB_*`、`COS_*`、`WEBHOOK_SECRET`、`MAKERS_API_*` 环境变量。
 
 ## 初始化向导
 
@@ -163,8 +181,9 @@ Content-Type: application/json
 ## 数据与安全要点
 
 - 所有危险操作都要经过登录 + CSRF；Webhook 使用独立认证。
-- GitHub Token、COS SecretKey、部署钩子 URL 在 PG 中使用 AES-256-GCM 信封加密；`MASTER_KEY` 仅在环境变量中。
-- 提交只允许白名单路径；博客密钥配置在服务端阻断明显的高置信凭证模式，字段契约拒绝 `secret/token/password/key` 等凭证语义字段。
+- GitHub Token、COS SecretKey、Webhook 验签密钥与 Makers API Token 在 PG 中使用 AES-256-GCM 信封加密；`MASTER_KEY` 是仅存于环境变量的引导密钥。
+- 文章 frontmatter 的 `cover` 一律是单个图片 URL 字符串（Valaxy 1.0 要求）。旧对象写法 `{ src, width, height, alt }` 在读取/保存时自动归一化为 `src`；校验会以 `COVER_MUST_BE_URL_STRING` 阻断对象写法。
+- 提交只允许白名单路径；唯一例外是「主题与插件」管理写入的 `package.json`（只允许 `valaxy-theme-*` / `valaxy-addon-*` 依赖的增删与明确版本号变更）和 `.npmrc`（只允许把 `frozen-lockfile` 设为 `false`）。博客密钥配置在服务端阻断明显的高置信凭证模式，字段契约拒绝 `secret/token/password/key` 等凭证语义字段。
 - 单一管理员账号；改密后 session version 变化，旧 JWT 失效。
 - SQL 全部使用 SDK 的参数化查询或 SQL 函数 `db.rpc`；跨表写都在函数中完成。
 - RLS 默认关闭浏览器角色访问，服务端使用 `service_role` secret key。

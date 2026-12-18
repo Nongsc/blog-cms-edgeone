@@ -88,7 +88,7 @@ watch(
 .monaco-diff-host {
   width: 100%;
   overflow: hidden;
-  border-radius: var(--r-md);
+  border-radius: 8px;
   background: #1e1e1e;
 }
 </style>

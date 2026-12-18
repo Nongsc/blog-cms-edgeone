@@ -4,7 +4,8 @@ import { isDemo } from '../env.js'
 import { GitHubRepo } from '../git/github.js'
 import { getRepositorySetting, resolveRepo, getStore } from './context.js'
 import { getMediaSetting, mediaSettingView, saveMediaSetting, testStorage } from './media.js'
-import { saveDeployHook, getDeployHookSetting } from './deploy.js'
+import { getWebhookInfo } from './deploy.js'
+import { getWebhookSettings, saveWebhookSettings, webhookConfigView } from './webhook-config.js'
 import { syncProjection } from './projection.js'
 
 const FRAMEWORKS = new Set(['valaxy'])
@@ -19,24 +20,38 @@ function assertRepoFormat(repo) {
 export async function getRepositoryView(req) {
   const store = req.ctx.store
   const repo = await getRepositorySetting()
-  const hook = await getDeployHookSetting(store)
   return {
     platform: repo.platform || 'github',
     repo: repo.repo,
     branch: repo.branch || 'main',
     framework: repo.framework || 'valaxy',
     hasToken: Boolean(repo.hasToken),
-    fromEnv: Boolean(repo.fromEnv),
     htmlUrl: repo.repo ? `https://github.com/${repo.repo}` : '',
     frameworks: [
       { id: 'valaxy', name: 'Valaxy（Tier 2 · 配置源码编辑）', implemented: true },
       { id: 'hexo', name: 'Hexo（Tier 1 · 未实现）', implemented: false },
       { id: 'gitee', name: 'Gitee（未实现）', implemented: false },
     ],
-    deployHook: hook,
     demo: isDemo(),
-    note: '仓库与 GitHub Token 属于仓库配置；Token 只以密文存储，GET 永不返回明文。',
+    note: '仓库与 GitHub Token 只在“系统设置”中配置，Token 加密存储在数据库，GET 永不返回明文；部署由 EdgeOne Makers 控制，本系统只读状态。',
   }
+}
+
+/** Webhook 配置属于系统设置；部署记录页只读取状态，不提供配置/测试/同步等操作。 */
+export async function getWebhookSettingsView(req) {
+  const settings = await getWebhookSettings(req.ctx?.store)
+  const info = await getWebhookInfo(req)
+  return {
+    ...webhookConfigView(settings),
+    ...info,
+  }
+}
+
+export async function saveWebhookSettingsFromSettings(req, input) {
+  const store = req.ctx.store
+  if (!store) throw new HttpError(503, 'STORE_UNAVAILABLE', '数据存储不可用')
+  await saveWebhookSettings(req, input || {})
+  return { saved: true, webhook: await getWebhookInfo(req) }
 }
 
 export async function saveRepositorySettings(req, input) {
@@ -79,10 +94,6 @@ export async function saveRepositorySettings(req, input) {
     defaultBranch: verification.defaultBranch || branch,
     htmlUrl: verification.htmlUrl || `https://github.com/${repo}`,
   }, isDemo() ? null : secret)
-
-  if (input?.deployHookUrl !== undefined) {
-    await saveDeployHook(store, { url: input.deployHookUrl, name: input.deployHookName })
-  }
 
   let rebuild = null
   let warning = null

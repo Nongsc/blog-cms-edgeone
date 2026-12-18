@@ -155,7 +155,7 @@ test('SQL 迁移与核心数据库函数在真实 PostgreSQL 引擎上可运行'
         status: 'published',
         pub_date: '2026-12-03T10:00:00Z',
         body_md: '![x](/demo-media/a.png) and ![](/demo-media/a.png)',
-        frontmatter: { title: 'Media', cover: { src: '/demo-media/a.png' } },
+        frontmatter: { title: 'Media', cover: '/demo-media/a.png' },
         content_sha: 'sha-media',
         source_commit: 'head-2',
       }])],

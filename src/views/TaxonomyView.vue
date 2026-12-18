@@ -1,25 +1,23 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { RouterLink } from 'vue-router'
+import { useRouter } from 'vue-router'
 import {
-  Tags,
+  PriceTag,
   Plus,
-  RefreshCw,
-  TriangleAlert,
-  FolderTree,
-  Pencil,
-  Trash2,
+  WarningFilled,
+  Folder,
+  EditPen,
+  Delete,
   ArrowRight,
-  LoaderCircle,
-  Eraser,
-  GitBranch,
-  Info,
-} from 'lucide-vue-next'
+  Brush,
+  Share,
+  InfoFilled,
+} from '@element-plus/icons-vue'
 import { api } from '@/api/client'
-import { useUiStore } from '@/stores/ui'
-import { useWorkspaceStore } from '@/stores/workspace'
-import BaseModal from '@/components/BaseModal.vue'
+import { useUiStore } from '@/store/modules/cmsUi'
+import { useWorkspaceStore } from '@/store/modules/cmsWorkspace'
 
+const router = useRouter()
 const ui = useUiStore()
 const ws = useWorkspaceStore()
 
@@ -121,6 +119,23 @@ const categoryTree = computed<any[]>(() => {
 })
 
 const totalVocabulary = computed(() => (data.value.tags?.length || 0) + (data.value.categories?.length || 0))
+
+const kindOptions = computed(() => [
+  { label: `标签 ${data.value.tags?.length || 0}`, value: 'tags' },
+  { label: `分类 ${data.value.categories?.length || 0}`, value: 'categories' },
+])
+
+function onKindChange(value: string | number | boolean) {
+  activeKind.value = value === 'categories' ? 'categories' : 'tags'
+}
+
+function taxonomyRowKey(row: any) {
+  return `${row.kind}:${row.name}`
+}
+
+function rowClassName({ row }: { row: any }) {
+  return row.state === 'unresolved' ? 'taxonomy-row--unresolved' : row.state === 'zero' ? 'taxonomy-row--zero' : ''
+}
 
 async function load() {
   loading.value = true
@@ -271,158 +286,234 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div>
-    <div class="page-head">
-      <div>
-        <h1>分类与标签</h1>
-        <p>词表是唯一真相，文章引用必须命中；重命名先展示影响数量，确认后把受影响文章与词表一起加入草稿集。</p>
-        <div class="page-spec">受控词表 · L-06 阻断 · fn_rename_taxonomy 类比</div>
+  <div class="cms-page">
+    <div class="cms-page-head">
+      <div class="cms-page-head__main">
+        <h2 class="cms-page-title">分类与标签</h2>
+        <p class="cms-page-desc">
+          词表是唯一真相，文章引用必须命中；重命名先展示影响数量，确认后把受影响文章与词表一起加入草稿集。
+        </p>
+        <div class="cms-muted cms-small cms-mt-sm">受控词表 · L-06 阻断 · fn_rename_taxonomy 类比</div>
       </div>
-      <div class="page-actions">
-        <button class="btn gho" type="button" :disabled="cleanupBusy || !zeroUse.length" @click="cleanup">
-          <LoaderCircle v-if="cleanupBusy" :size="15" class="spin" /><Eraser v-else :size="15" /> 清理零使用
-        </button>
-        <button class="btn pri" type="button" @click="openAdd(activeKind)">
-          <Plus :size="15" /> 新增{{ kindLabel(activeKind) }}
-        </button>
-      </div>
-    </div>
-
-    <div v-if="error" class="alert r">
-      <TriangleAlert :size="18" class="ico" /> {{ error }}
-      <button class="btn sm gho" type="button" style="margin-left: auto" @click="load">重试</button>
-    </div>
-
-    <div v-if="!data.found && !loading" class="alert b">
-      <Info :size="18" class="ico" />
-      <div>
-        <b>尚未找到词表文件 schema/taxonomy.yaml</b>
-        新增第一个{{ kindLabel(activeKind) }}时，会自动创建该文件并写入草稿集。未被词表收录的文章标签不会被 L-06 阻断，直到词表文件存在。
+      <div class="cms-page-actions">
+        <el-button
+          :icon="Brush"
+          :loading="cleanupBusy"
+          :disabled="cleanupBusy || !zeroUse.length"
+          @click="cleanup"
+        >
+          清理零使用
+        </el-button>
+        <el-button type="primary" :icon="Plus" @click="openAdd(activeKind)">
+          新增{{ kindLabel(activeKind) }}
+        </el-button>
       </div>
     </div>
 
-    <div v-if="unresolvedAll.length" class="alert o">
-      <TriangleAlert :size="18" class="ico" />
-      <div style="min-width: 0">
-        <b>{{ unresolvedAll.length }} 个词表外引用正在阻断对应文章的提交</b>
-        <div class="unresolved-list">
-          <span v-for="item in unresolvedAll" :key="`${item.kind}:${item.name}`" class="unresolved-item">
-            <span class="tag r">{{ kindLabel(item.kind) }}</span>
-            <span class="mono">{{ item.name }}</span>
-            <span class="muted">被 {{ item.count }} 篇使用</span>
-            <button class="btn xs pri" type="button" @click="openAdd(item.kind, item.name)">补录</button>
-          </span>
-        </div>
+    <el-alert v-if="error" type="error" :closable="false" show-icon :title="error">
+      <el-button size="small" @click="load">重试</el-button>
+    </el-alert>
+
+    <el-alert
+      v-if="!data.found && !loading"
+      type="info"
+      :closable="false"
+      show-icon
+      title="尚未找到词表文件 schema/taxonomy.yaml"
+    >
+      新增第一个{{ kindLabel(activeKind) }}时，会自动创建该文件并写入草稿集。未被词表收录的文章标签不会被 L-06 阻断，直到词表文件存在。
+    </el-alert>
+
+    <el-alert v-if="unresolvedAll.length" type="warning" :closable="false" show-icon>
+      <template #title>{{ unresolvedAll.length }} 个词表外引用正在阻断对应文章的提交</template>
+      <div class="unresolved-list">
+        <span v-for="item in unresolvedAll" :key="`${item.kind}:${item.name}`" class="unresolved-item">
+          <el-tag type="danger" size="small">{{ kindLabel(item.kind) }}</el-tag>
+          <span class="cms-mono">{{ item.name }}</span>
+          <span class="cms-muted cms-small">被 {{ item.count }} 篇使用</span>
+          <el-button link type="primary" size="small" @click="openAdd(item.kind, item.name)">补录</el-button>
+        </span>
       </div>
-    </div>
+    </el-alert>
 
     <div class="taxonomy-layout">
-      <div class="card taxonomy-card">
-        <div class="tax-tabs">
-          <button type="button" :class="{ on: activeKind === 'tags' }" @click="activeKind = 'tags'">
-            <Tags :size="15" /> 标签 <span class="count">{{ data.tags.length }}</span>
-          </button>
-          <button type="button" :class="{ on: activeKind === 'categories' }" @click="activeKind = 'categories'">
-            <FolderTree :size="15" /> 分类 <span class="count">{{ data.categories.length }}</span>
-          </button>
-          <span class="spacer" />
-          <span class="small muted">按使用量排序</span>
-        </div>
-        <div v-if="loading && !data.entries.length" class="loading-block"><span class="spinner" /> 加载词表…</div>
-        <div v-else-if="!rows.length" class="empty">
-          <Tags :size="34" class="ico" />
-          <b>还没有{{ kindLabel(activeKind) }}</b>
-          <span>先新增词条，文章 frontmatter 才能引用它。</span>
-          <div style="margin-top: 12px"><button class="btn pri sm" type="button" @click="openAdd(activeKind)"><Plus :size="14" /> 新增{{ kindLabel(activeKind) }}</button></div>
-        </div>
-        <div v-else class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{{ kindLabel(activeKind) }}</th>
-                <th style="width: 200px">使用量</th>
-                <th style="width: 92px">状态</th>
-                <th style="width: 185px">操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="row in rows" :key="activeKind + ':' + row.name" :class="{ unresolved: row.state === 'unresolved', zero: row.state === 'zero' }">
-                <td>
-                  <span class="mono word">{{ row.name }}</span>
-                  <span v-if="row.state === 'unresolved'" class="tag r" style="margin-left: 6px">词表外</span>
-                  <span v-if="row.state === 'zero'" class="tag n" style="margin-left: 6px">零使用</span>
-                  <span v-if="row.kind === 'tags' && row.inCategories" class="tag n" style="margin-left: 6px">也在分类中</span>
-                  <span v-if="row.kind === 'categories' && row.inTags" class="tag n" style="margin-left: 6px">也在标签中</span>
-                </td>
-                <td>
-                  <div class="usage-cell">
-                    <div class="bar"><i :style="{ width: `${row.percent}%`, background: row.state === 'unresolved' ? 'var(--error)' : undefined }" /></div>
-                    <span>{{ row.count }}</span>
-                  </div>
-                </td>
-                <td>
-                  <span class="tag" :class="row.state === 'unresolved' ? 'r' : row.state === 'zero' ? 'n' : 'g'">
-                    {{ row.state === 'unresolved' ? (data.found ? '阻断' : '未收录') : row.state === 'zero' ? '零使用' : '正常' }}
-                  </span>
-                </td>
-                <td>
-                  <div class="table-actions">
-                    <button v-if="row.state === 'unresolved'" class="btn xs pri" type="button" @click="openAdd(row.kind, row.name)">
-                      补录
-                    </button>
-                    <template v-else>
-                      <button class="btn xs gho" type="button" @click="openRename(row)"><Pencil :size="12" /> 重命名</button>
-                      <button
-                        class="btn xs gho"
-                        type="button"
-                        :style="{ color: row.count ? 'var(--text3)' : 'var(--error)' }"
-                        :disabled="row.count > 0 || removeBusy === `${row.kind}:${row.name}`"
-                        :title="row.count > 0 ? '仍被文章使用，不能删除' : '删除零使用词条'"
-                        @click="removeRow(row)"
-                      >
-                        <LoaderCircle v-if="removeBusy === `${row.kind}:${row.name}`" :size="12" class="spin" /><Trash2 v-else :size="12" />
-                      </button>
-                    </template>
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <div class="tip mt4">词表与文章改动会先进入草稿集；在草稿集提交前不会影响 GitHub。重命名会一次改写受影响的文件，避免标签撕裂。</div>
-      </div>
+      <el-card shadow="never" class="taxonomy-card">
+        <template #header>
+          <div class="cms-row cms-row--between">
+            <el-segmented :model-value="activeKind" :options="kindOptions" @change="onKindChange" />
+            <span class="cms-muted cms-small">按使用量排序</span>
+          </div>
+        </template>
+
+        <el-table
+          v-loading="loading"
+          :data="rows"
+          :row-key="taxonomyRowKey"
+          :row-class-name="rowClassName"
+        >
+          <el-table-column :label="kindLabel(activeKind)" min-width="220">
+            <template #default="{ row }">
+              <span class="cms-mono taxonomy-word">{{ row.name }}</span>
+              <el-tag v-if="row.state === 'unresolved'" type="danger" size="small" class="taxonomy-badge">词表外</el-tag>
+              <el-tag v-if="row.state === 'zero'" type="info" size="small" class="taxonomy-badge">零使用</el-tag>
+              <el-tag
+                v-if="row.kind === 'tags' && row.inCategories"
+                type="info"
+                size="small"
+                class="taxonomy-badge"
+              >
+                也在分类中
+              </el-tag>
+              <el-tag
+                v-if="row.kind === 'categories' && row.inTags"
+                type="info"
+                size="small"
+                class="taxonomy-badge"
+              >
+                也在标签中
+              </el-tag>
+            </template>
+          </el-table-column>
+
+          <el-table-column label="使用量" width="200">
+            <template #default="{ row }">
+              <div class="usage-cell">
+                <el-progress
+                  class="usage-bar"
+                  :percentage="row.percent"
+                  :show-text="false"
+                  :stroke-width="6"
+                  :color="row.state === 'unresolved' ? '#f56c6c' : undefined"
+                />
+                <span class="usage-count">{{ row.count }}</span>
+              </div>
+            </template>
+          </el-table-column>
+
+          <el-table-column label="状态" width="92">
+            <template #default="{ row }">
+              <el-tag
+                :type="row.state === 'unresolved' ? 'danger' : row.state === 'zero' ? 'info' : 'success'"
+                size="small"
+                effect="light"
+              >
+                {{ row.state === 'unresolved' ? (data.found ? '阻断' : '未收录') : row.state === 'zero' ? '零使用' : '正常' }}
+              </el-tag>
+            </template>
+          </el-table-column>
+
+          <el-table-column label="操作" width="190">
+            <template #default="{ row }">
+              <div class="cms-row operation-row">
+                <el-button
+                  v-if="row.state === 'unresolved'"
+                  link
+                  type="primary"
+                  size="small"
+                  @click="openAdd(row.kind, row.name)"
+                >
+                  补录
+                </el-button>
+                <template v-else>
+                  <el-button link type="primary" size="small" :icon="EditPen" @click="openRename(row)">
+                    重命名
+                  </el-button>
+                  <el-button
+                    link
+                    type="danger"
+                    size="small"
+                    :icon="Delete"
+                    :disabled="row.count > 0 || removeBusy === `${row.kind}:${row.name}`"
+                    :loading="removeBusy === `${row.kind}:${row.name}`"
+                    :title="row.count > 0 ? '仍被文章使用，不能删除' : '删除零使用词条'"
+                    @click="removeRow(row)"
+                  >
+                    删除
+                  </el-button>
+                </template>
+              </div>
+            </template>
+          </el-table-column>
+
+          <template #empty>
+            <el-empty :description="`还没有${kindLabel(activeKind)}`" :image-size="72">
+              <div class="cms-muted cms-small">先新增词条，文章 frontmatter 才能引用它。</div>
+              <div class="cms-mt">
+                <el-button type="primary" size="small" :icon="Plus" @click="openAdd(activeKind)">
+                  新增{{ kindLabel(activeKind) }}
+                </el-button>
+              </div>
+            </el-empty>
+          </template>
+        </el-table>
+
+        <p class="cms-muted cms-small cms-mt">
+          词表与文章改动会先进入草稿集；在草稿集提交前不会影响 GitHub。重命名会一次改写受影响的文件，避免标签撕裂。
+        </p>
+      </el-card>
 
       <aside class="taxonomy-side">
-        <div class="card compact side-card">
-          <div class="card-head" style="margin-bottom: 10px"><FolderTree :size="17" class="ico" /> 分类树</div>
-          <div v-if="!categoryTree.length" class="small muted">暂无分类。使用「技术/前端」这样的路径可以建立层级。</div>
+        <el-card shadow="never">
+          <template #header>
+            <div class="cms-card-header">
+              <el-icon><Folder /></el-icon>
+              分类树
+            </div>
+          </template>
+          <div v-if="!categoryTree.length" class="cms-muted cms-small">
+            暂无分类。使用「技术/前端」这样的路径可以建立层级。
+          </div>
           <div v-else class="tree">
-            <div v-for="node in categoryTree" :key="node.path" class="tree-row" :style="{ paddingLeft: `${node.depth * 18}px` }">
-              <FolderTree :size="14" />
+            <div
+              v-for="node in categoryTree"
+              :key="node.path"
+              class="tree-row"
+              :style="{ paddingLeft: `${node.depth * 18}px` }"
+            >
+              <el-icon><Folder /></el-icon>
               <span>{{ node.name }}</span>
-              <span class="tag n" style="margin-left: auto">{{ node.total }}</span>
+              <el-tag type="info" size="small" effect="plain" class="tree-count">{{ node.total }}</el-tag>
             </div>
           </div>
-          <div class="tip mt3">分类可以通过「/」建立 A/B 层级；父级数量为子级合计。</div>
-        </div>
+          <p class="cms-muted cms-small cms-mt-sm">分类可以通过「/」建立 A/B 层级；父级数量为子级合计。</p>
+        </el-card>
 
-        <div class="card compact side-card">
-          <div class="card-head" style="margin-bottom: 10px"><GitBranch :size="17" class="ico" /> 词表文件</div>
-          <div class="kv-list">
-            <div class="kv-row"><span>路径</span><b class="mono">schema/taxonomy.yaml</b></div>
-            <div class="kv-row"><span>标签</span><b>{{ data.tags.length }}</b></div>
-            <div class="kv-row"><span>分类</span><b>{{ data.categories.length }}</b></div>
-            <div class="kv-row"><span>词表总数</span><b>{{ totalVocabulary }}</b></div>
-            <div class="kv-row"><span>草稿状态</span><span class="tag" :class="data.hasDraft ? 'o' : 'n'">{{ data.hasDraft ? '已加入草稿集' : '无改动' }}</span></div>
-            <div class="kv-row"><span>baseSha</span><b class="mono">{{ data.baseSha ? data.baseSha.slice(0, 8) : '尚未创建' }}</b></div>
-          </div>
-          <RouterLink to="/changeset" class="btn sm gho wfull mt4" style="justify-content: center">
-            查看草稿集（{{ ws.pendingCount }}） <ArrowRight :size="13" />
-          </RouterLink>
-        </div>
+        <el-card shadow="never">
+          <template #header>
+            <div class="cms-card-header">
+              <el-icon><Share /></el-icon>
+              词表文件
+            </div>
+          </template>
+          <el-descriptions :column="1" border size="small">
+            <el-descriptions-item label="路径">
+              <span class="cms-mono">schema/taxonomy.yaml</span>
+            </el-descriptions-item>
+            <el-descriptions-item label="标签">{{ data.tags.length }}</el-descriptions-item>
+            <el-descriptions-item label="分类">{{ data.categories.length }}</el-descriptions-item>
+            <el-descriptions-item label="词表总数">{{ totalVocabulary }}</el-descriptions-item>
+            <el-descriptions-item label="草稿状态">
+              <el-tag :type="data.hasDraft ? 'warning' : 'info'" size="small" effect="light">
+                {{ data.hasDraft ? '已加入草稿集' : '无改动' }}
+              </el-tag>
+            </el-descriptions-item>
+            <el-descriptions-item label="baseSha">
+              <span class="cms-mono">{{ data.baseSha ? data.baseSha.slice(0, 8) : '尚未创建' }}</span>
+            </el-descriptions-item>
+          </el-descriptions>
+          <el-button class="cms-w-full cms-mt" @click="router.push('/changeset')">
+            查看草稿集（{{ ws.pendingCount }}）
+            <el-icon class="el-icon--right"><ArrowRight /></el-icon>
+          </el-button>
+        </el-card>
 
-        <div class="card compact side-card">
-          <div class="card-head" style="margin-bottom: 10px"><Info :size="17" class="ico" /> 处理流程</div>
+        <el-card shadow="never">
+          <template #header>
+            <div class="cms-card-header">
+              <el-icon><InfoFilled /></el-icon>
+              处理流程
+            </div>
+          </template>
           <ol class="flow-list">
             <li><b>新增</b>：先入词表，文章才能引用。</li>
             <li><b>补录</b>：把仓库里已使用但未收录的标签补进词表，解除 L-06。</li>
@@ -430,58 +521,100 @@ onMounted(async () => {
             <li><b>删除</b>：只允许零使用词条，防止产生词表外引用。</li>
             <li><b>提交</b>：所有改动进入草稿集，确认后生成单个 GitHub commit。</li>
           </ol>
-        </div>
+        </el-card>
       </aside>
     </div>
 
-    <BaseModal :open="addOpen" :title="`新增${kindLabel(addForm.kind)}词条`" @close="addOpen = false">
-      <template #icon><Tags :size="18" style="color: var(--theme)" /></template>
-      <div class="field">
-        <label for="tax-kind">词表类型</label>
-        <select id="tax-kind" v-model="addForm.kind" class="inp" :disabled="addBusy">
-          <option value="tags">标签 tags</option>
-          <option value="categories">分类 categories</option>
-        </select>
-      </div>
-      <div class="field">
-        <label for="tax-name">名称 <span class="req">*</span></label>
-        <input id="tax-name" v-model="addForm.name" class="inp" placeholder="例如：Vue3 或 技术/前端" :disabled="addBusy" @keyup.enter="submitAdd" />
-        <div class="tip">分类支持用「/」表达层级。名称会被写入 schema/taxonomy.yaml。</div>
-      </div>
-      <div v-if="addError" class="form-error">{{ addError }}</div>
+    <el-dialog
+      v-model="addOpen"
+      :title="`新增${kindLabel(addForm.kind)}词条`"
+      width="520px"
+      append-to-body
+      destroy-on-close
+      align-center
+      class="cms-dialog"
+    >
+      <el-form :model="addForm" label-position="top" @submit.prevent>
+        <el-form-item label="词表类型">
+          <el-select v-model="addForm.kind" :disabled="addBusy" class="cms-w-full">
+            <el-option label="标签 tags" value="tags" />
+            <el-option label="分类 categories" value="categories" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="名称" required>
+          <el-input
+            id="tax-name"
+            v-model="addForm.name"
+            placeholder="例如：Vue3 或 技术/前端"
+            :disabled="addBusy"
+            @keyup.enter="submitAdd"
+          />
+          <div class="cms-muted cms-small cms-mt-sm">
+            分类支持用「/」表达层级。名称会被写入 schema/taxonomy.yaml。
+          </div>
+        </el-form-item>
+      </el-form>
+      <el-alert v-if="addError" type="error" :closable="false" show-icon :title="addError" />
       <template #footer>
-        <button class="btn gho" type="button" :disabled="addBusy" @click="addOpen = false">取消</button>
-        <button class="btn pri" type="button" :disabled="addBusy" @click="submitAdd">
-          <LoaderCircle v-if="addBusy" :size="15" class="spin" /> 加入草稿集
-        </button>
+        <el-button :disabled="addBusy" @click="addOpen = false">取消</el-button>
+        <el-button type="primary" :loading="addBusy" @click="submitAdd">加入草稿集</el-button>
       </template>
-    </BaseModal>
+    </el-dialog>
 
-    <BaseModal :open="renameOpen" :title="`重命名 / 合并${kindLabel(renameForm.kind)}`" @close="renameOpen = false">
-      <template #icon><Pencil :size="18" style="color: var(--theme)" /></template>
-      <div class="field">
-        <label>原名称</label>
-        <input class="inp mono" :value="renameForm.oldName" disabled />
-      </div>
-      <div class="field">
-        <label for="rename-name">新名称 <span class="req">*</span></label>
-        <input id="rename-name" v-model="renameForm.newName" class="inp" :disabled="renameBusy" @keyup.enter="submitRename" />
-        <div class="tip">如果新名称已存在，会把旧名称合并到新名称。</div>
-      </div>
-      <div class="impact-box">
-        <b>影响范围</b>
-        <span>将改写 <b style="color: var(--theme)">{{ renameImpact }}</b> 篇使用「{{ renameForm.oldName }}」的文章，并更新词表文件。</span>
-        <span v-if="(data[renameForm.kind] || []).includes(renameForm.newName.trim())" class="tag o">目标已存在 · 合并</span>
-        <span v-else class="tag p">新词条</span>
-      </div>
-      <div v-if="renameError" class="form-error">{{ renameError }}</div>
+    <el-dialog
+      v-model="renameOpen"
+      :title="`重命名 / 合并${kindLabel(renameForm.kind)}`"
+      width="520px"
+      append-to-body
+      destroy-on-close
+      align-center
+      class="cms-dialog"
+    >
+      <el-form :model="renameForm" label-position="top" @submit.prevent>
+        <el-form-item label="原名称">
+          <el-input :model-value="renameForm.oldName" class="cms-mono" disabled />
+        </el-form-item>
+        <el-form-item label="新名称" required>
+          <el-input
+            id="rename-name"
+            v-model="renameForm.newName"
+            :disabled="renameBusy"
+            @keyup.enter="submitRename"
+          />
+          <div class="cms-muted cms-small cms-mt-sm">如果新名称已存在，会把旧名称合并到新名称。</div>
+        </el-form-item>
+      </el-form>
+
+      <el-alert type="warning" :closable="false" show-icon title="影响范围">
+        <div>
+          将改写 <b>{{ renameImpact }}</b> 篇使用「{{ renameForm.oldName }}」的文章，并更新词表文件。
+        </div>
+        <div class="cms-mt-sm">
+          <el-tag
+            v-if="(data[renameForm.kind] || []).includes(renameForm.newName.trim())"
+            type="warning"
+            size="small"
+          >
+            目标已存在 · 合并
+          </el-tag>
+          <el-tag v-else type="primary" size="small">新词条</el-tag>
+        </div>
+      </el-alert>
+
+      <el-alert
+        v-if="renameError"
+        class="cms-mt"
+        type="error"
+        :closable="false"
+        show-icon
+        :title="renameError"
+      />
+
       <template #footer>
-        <button class="btn gho" type="button" :disabled="renameBusy" @click="renameOpen = false">取消</button>
-        <button class="btn pri" type="button" :disabled="renameBusy" @click="submitRename">
-          <LoaderCircle v-if="renameBusy" :size="15" class="spin" /><Pencil v-else :size="15" /> 生成草稿改动
-        </button>
+        <el-button :disabled="renameBusy" @click="renameOpen = false">取消</el-button>
+        <el-button type="primary" :loading="renameBusy" @click="submitRename">生成草稿改动</el-button>
       </template>
-    </BaseModal>
+    </el-dialog>
   </div>
 </template>
 
@@ -507,65 +640,19 @@ onMounted(async () => {
   align-items: start;
 }
 
-.taxonomy-card {
-  margin: 0;
-}
-
 .taxonomy-side {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  min-width: 0;
 }
 
-.side-card {
-  margin: 0;
+.taxonomy-word {
+  color: var(--el-text-color-primary);
 }
 
-.tax-tabs {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 14px;
-  border-bottom: 1px solid var(--border-soft);
-  padding-bottom: 10px;
-}
-
-.tax-tabs button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border: 1px solid transparent;
-  background: transparent;
-  border-radius: 7px;
-  padding: 6px 11px;
-  font-size: 12.5px;
-  color: var(--text2);
-}
-
-.tax-tabs button.on {
-  background: var(--theme-light);
-  border-color: #d9deff;
-  color: var(--theme);
-  font-weight: 500;
-}
-
-.tax-tabs .count {
-  font-size: 10px;
-  background: rgba(0, 0, 0, 0.06);
-  border-radius: 8px;
-  padding: 0 5px;
-}
-
-tr.unresolved td {
-  background: #fff8f8;
-}
-
-tr.zero td {
-  background: #fcfcfd;
-}
-
-.word {
-  color: var(--text);
+.taxonomy-badge {
+  margin-left: 6px;
 }
 
 .usage-cell {
@@ -575,19 +662,15 @@ tr.zero td {
   font-size: 12px;
 }
 
-.bar {
-  flex: 1;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--border-soft);
-  overflow: hidden;
+.usage-bar {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
-.bar i {
-  display: block;
-  height: 100%;
-  background: var(--theme);
-  border-radius: inherit;
+.usage-count {
+  min-width: 24px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .tree-row {
@@ -596,7 +679,11 @@ tr.zero td {
   gap: 6px;
   font-size: 12.5px;
   padding: 5px 0;
-  color: var(--text2);
+  color: var(--el-text-color-regular);
+}
+
+.tree-count {
+  margin-left: auto;
 }
 
 .flow-list {
@@ -604,7 +691,7 @@ tr.zero td {
   margin: 0;
   font-size: 12px;
   line-height: 1.75;
-  color: var(--text2);
+  color: var(--el-text-color-regular);
 }
 
 .flow-list li {
@@ -612,39 +699,26 @@ tr.zero td {
 }
 
 .flow-list b {
-  color: var(--text);
+  color: var(--el-text-color-primary);
   font-weight: 500;
 }
 
-.impact-box {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  align-items: flex-start;
-  padding: 12px;
-  border-radius: var(--r-md);
-  background: var(--bg);
-  font-size: 12px;
-  color: var(--text2);
-  line-height: 1.6;
+.operation-row {
+  flex-wrap: nowrap;
+  gap: 4px;
 }
 
-.impact-box > b {
-  color: var(--text);
-  font-weight: 500;
+:deep(.el-table__row.taxonomy-row--unresolved) {
+  --el-table-tr-bg-color: var(--el-color-danger-light-9);
 }
 
-.form-error {
-  padding: 9px 12px;
-  border-radius: 8px;
-  background: var(--error-bg);
-  color: #cb272d;
-  font-size: 12px;
-  margin-top: 12px;
+:deep(.el-table__row.taxonomy-row--zero) {
+  --el-table-tr-bg-color: var(--el-fill-color-lighter);
 }
 
-.spin {
-  animation: spin 0.8s linear infinite;
+:deep(.taxonomy-card .el-card__header) {
+  padding-top: 12px;
+  padding-bottom: 12px;
 }
 
 @media (max-width: 1000px) {

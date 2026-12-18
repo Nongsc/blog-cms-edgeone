@@ -90,9 +90,11 @@ const demoMedia = [
 function post({
   path, title, slug, date, status, tags, categories, description, cover, body, draft = false, extra = '',
 }) {
+  // Valaxy 1.0 的 cover 是单个图片 URL 字符串；这里兼容传入对象元数据时只取 src。
+  const coverUrl = typeof cover === 'string' ? cover : cover?.src
   return {
     path,
-    content: `---\ntitle: ${JSON.stringify(title)}\nslug: ${JSON.stringify(slug)}\ndate: ${date}\nstatus: ${status}\ntags:\n${tags.map((tag) => `  - ${JSON.stringify(tag)}`).join('\n')}\ncategories:\n${categories.map((category) => `  - ${JSON.stringify(category)}`).join('\n')}\ndescription: ${JSON.stringify(description)}\ncover:\n  src: ${JSON.stringify(cover.src)}\n  width: ${cover.width}\n  height: ${cover.height}\n  alt: ${JSON.stringify(cover.alt)}\ndraft: ${draft}\npin: false\ncomment: true\n${extra}---\n${body}`,
+    content: `---\ntitle: ${JSON.stringify(title)}\nslug: ${JSON.stringify(slug)}\ndate: ${date}\nstatus: ${status}\ntags:\n${tags.map((tag) => `  - ${JSON.stringify(tag)}`).join('\n')}\ncategories:\n${categories.map((category) => `  - ${JSON.stringify(category)}`).join('\n')}\ndescription: ${JSON.stringify(description)}\ncover: ${JSON.stringify(coverUrl)}\ndraft: ${draft}\npin: false\ncomment: true\n${extra}---\n${body}`,
   }
 }
 
@@ -159,7 +161,31 @@ function createFiles() {
 
   files.set(
     'valaxy.config.ts',
-    `import { defineConfig } from 'valaxy'\nimport { ValaxyThemeYun } from '@valaxyjs/theme-yun'\n\nexport default defineConfig({\n  theme: ValaxyThemeYun({\n    config: {\n      nav: [\n        { text: '首页', path: '/' },\n        { text: '文章', path: '/posts/' },\n        { text: '图集', path: '/gallery/' },\n      ],\n      featuredPostCount: 6,\n      searchProvider: 'pagefind',\n    },\n  }),\n})\n`,
+    `import type { UserThemeConfig } from 'valaxy-theme-yun'\nimport { defineValaxyConfig } from 'valaxy'\n\nexport default defineValaxyConfig<UserThemeConfig>({\n  theme: 'yun',\n  themeConfig: {\n    banner: {\n      enable: true,\n      title: '云上笔记',\n    },\n    nav: [\n      { text: '首页', path: '/' },\n      { text: '文章', path: '/posts/' },\n      { text: '图集', path: '/gallery/' },\n    ],\n    featuredPostCount: 6,\n    searchProvider: 'pagefind',\n  },\n})\n`,
+  )
+  // 与真实博客仓库一致的 .npmrc（主题 / 插件管理会在需要时追加 frozen-lockfile=false）。
+  files.set('.npmrc', 'shamefully-hoist=true\nstrict-peer-dependencies=false\n')
+  // 主题与插件管理会读取 package.json 的依赖，并只允许修改 valaxy-theme-* / valaxy-addon-*。
+  files.set(
+    'package.json',
+    `${JSON.stringify({
+      name: 'demo-valaxy-blog',
+      type: 'module',
+      version: '0.0.0',
+      private: true,
+      scripts: {
+        build: 'valaxy build --ssg',
+        dev: 'valaxy',
+        serve: 'vite preview',
+      },
+      dependencies: {
+        valaxy: '1.0.0-rc.16',
+        'valaxy-theme-yun': '1.0.0-rc.16',
+      },
+      devDependencies: {
+        typescript: '^5.9.3',
+      },
+    }, null, 2)}\n`,
   )
   files.set(
     'site.config.ts',
@@ -167,7 +193,7 @@ function createFiles() {
   )
   files.set(
     'schema/frontmatter.yaml',
-    `version: 1\nfields:\n  title:\n    label: 标题\n    type: string\n    required: true\n    min: 1\n    max: 120\n  slug:\n    label: slug\n    type: string\n    pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'\n    hint: 小写字母、数字与连字符\n  date:\n    label: 发布日期\n    type: datetime\n    required: true\n  status:\n    label: 状态\n    type: enum\n    default: draft\n    values: [draft, pending, published, archived]\n  categories:\n    label: 分类\n    type: string[]\n  tags:\n    label: 标签\n    type: string[]\n  description:\n    label: 摘要\n    type: string\n    max: 160\n  cover:\n    label: 封面\n    type: object\n  draft:\n    label: 草稿\n    type: boolean\n  pin:\n    label: 置顶\n    type: boolean\n  comment:\n    label: 评论\n    type: boolean\n`,
+    `version: 1\nfields:\n  title:\n    label: 标题\n    type: string\n    required: true\n    min: 1\n    max: 120\n  slug:\n    label: slug\n    type: string\n    pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'\n    hint: 小写字母、数字与连字符\n  date:\n    label: 发布日期\n    type: datetime\n    required: true\n  status:\n    label: 状态\n    type: enum\n    default: draft\n    values: [draft, pending, published, archived]\n  categories:\n    label: 分类\n    type: string[]\n  tags:\n    label: 标签\n    type: string[]\n  description:\n    label: 摘要\n    type: string\n    max: 160\n  cover:\n    label: 封面\n    type: string\n  draft:\n    label: 草稿\n    type: boolean\n  pin:\n    label: 置顶\n    type: boolean\n  comment:\n    label: 评论\n    type: boolean\n`,
   )
   files.set(
     'schema/taxonomy.yaml',
